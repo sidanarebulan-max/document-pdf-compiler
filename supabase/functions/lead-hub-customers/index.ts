@@ -24,6 +24,14 @@ async function handler(req:Request){
  if(req.method!=="POST")return json(req,{ok:false,error:"Gunakan POST."},405);
  const a=await account(req);if(!a)return json(req,{ok:false,error:"Sesi tamat. Log masuk semula."},401);
  let b;try{b=await body(req)}catch{return json(req,{ok:false,error:"Permintaan JSON tidak sah atau terlalu besar."},400)}
+ if(b.action==='lou_registry'){
+  const status=b.status??'all',search=b.search??'',offset=b.offset??0;
+  if(!['all','confirmed','detected','undated'].includes(status)||typeof search!=='string'||search.length>100||
+     !Number.isInteger(offset)||offset<0||offset>1000000000)return json(req,{ok:false,error:'Tapisan LOU tidak sah.'},400);
+  const {data,error}=await db.rpc('lead_hub_lou_registry',{_actor:a.id,_status:status,_search:search.trim(),_offset:offset});
+  if(error)throw error;
+  return json(req,{ok:true,...data});
+ }
  if(b.action==='lou_scan_queue'){
   const {data,error}=await db.rpc('lead_hub_lou_scan_queue',{_actor:a.id});
   if(error)throw error;

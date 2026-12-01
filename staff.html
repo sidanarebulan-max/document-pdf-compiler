@@ -13,7 +13,7 @@
  <link rel="stylesheet" href="/staff.css?v=customers-v39-20261028">
  <link rel="stylesheet" href="/staff-gallery.css?v=gallery-catalogue-20261111">
  <link rel="stylesheet" href="/customer-workflow.css?v=1">
- <link rel="stylesheet" href="/staff-customers.css?v=lou-estimates-20261201">
+ <link rel="stylesheet" href="/staff-customers.css?v=lou-registry-20261201">
  <style>
   .credential{border:1px solid #405e98;background:linear-gradient(135deg,#101d38,#1d3156);border-radius:14px;padding:16px;margin-top:10px}
   .credential strong{display:block;color:#96baff;font-size:10px;letter-spacing:1.5px}
@@ -422,6 +422,7 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
  <div id="customersNotice" class="notice hide" role="status" aria-live="polite"></div>
  <div id="customersLinkBanner" class="notice hide"><span id="customersLinkMessage"></span> <button type="button" class="secondary mini" id="customersLinkCancel">Batal pautan fail</button></div>
  <div id="customersDirectory">
+ <nav class="customer-local-nav" aria-label="Bahagian pelanggan"><button type="button" class="secondary" id="customerLouRegistryOpen" aria-controls="customerLouRegistry">LOU</button></nav>
  <section class="customer-insights" aria-labelledby="customerInsightsTitle">
   <div class="insights-heading"><div><p class="eyebrow">SALES INSIGHTS</p><h3 id="customerInsightsTitle">Gambaran jualan pelanggan</h3><p class="muted small">Ringkasan status semasa mengikut tapisan dan tempoh yang dipilih.</p></div><span class="insights-live">Data sebenar</span></div>
   <details class="customer-mobile-fold" data-customer-fold="dates"><summary>Tempoh &amp; tarikh</summary>
@@ -463,6 +464,24 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
  <label>Bank submit dari<input id="customersBankFrom" type="date"></label>
  <label>Bank submit hingga<input id="customersBankTo" type="date"></label>
  <button type="submit" class="primary">Cari</button></form></details><p id="customersTotal" class="muted small" aria-live="polite"></p><div id="customersList" class="customer-list" aria-busy="false"></div><button type="button" class="secondary hide" id="customersMore">Muat lagi customer</button></div>
+ <section class="panel customer-lou-registry hide" id="customerLouRegistry" aria-labelledby="customerLouRegistryTitle">
+  <button type="button" class="secondary" id="customerLouRegistryBack">← Pelanggan</button>
+  <h3 id="customerLouRegistryTitle" tabindex="-1">Senarai LOU</h3>
+  <div class="lou-registry-filters" id="customerLouRegistryFilters" role="group" aria-label="Status LOU">
+   <button type="button" class="secondary" data-lou-registry-filter="all" aria-pressed="true">Semua<span></span></button>
+   <button type="button" class="secondary" data-lou-registry-filter="confirmed" aria-pressed="false">Disahkan Admin<span></span></button>
+   <button type="button" class="secondary" data-lou-registry-filter="detected" aria-pressed="false">Dikesan Sistem<span></span></button>
+   <button type="button" class="secondary" data-lou-registry-filter="undated" aria-pressed="false">Tiada Status<span></span></button>
+  </div>
+  <p class="muted small" id="customerLouRegistryHint"></p>
+  <form class="lou-registry-search" id="customerLouRegistrySearch">
+   <input type="search" name="search" maxlength="100" placeholder="Cari nama atau nombor telefon" aria-label="Cari pelanggan dalam LOU">
+   <button type="submit" class="secondary">Cari</button>
+  </form>
+  <p class="muted small" id="customerLouRegistryMessage" role="status"></p>
+  <div class="lou-registry-list" id="customerLouRegistryList" aria-busy="false"></div>
+  <button type="button" class="secondary hide" id="customerLouRegistryMore">Muat lagi LOU</button>
+ </section>
  <div id="customerDetail" class="hide"><button type="button" class="secondary" id="customerBack">← Senarai Pelanggan</button><div class="customer-hero"><div><button type="button" id="customerStatusBadge" class="customer-status-button" aria-haspopup="dialog" aria-controls="customerCaseDialog" title="Tekan untuk kemas kini status kes"></button><h2 id="customerName"></h2><p id="customerIdentity" class="muted"></p><p id="customerOwner" class="muted"></p></div><a id="customerWhatsapp" class="wa" target="_blank" rel="noopener noreferrer">Buka WhatsApp</a></div>
  <div class="customer-workflow-actions" aria-label="Alatan pelanggan">
  <button type="button" class="primary" data-customer-tool="APPLICATION">1. Application Form</button>
@@ -796,7 +815,7 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
 <script src="/customer-workflow.js?v=customer-phones-20261127"></script>
 <script src="/customer-catalogue.js?v=20261126"></script>
 <script src="/customer-lou.js?v=lou-estimates-20261201"></script>
-<script src="/staff-customers.js?v=lou-review-queue-20261201"></script>
+<script src="/staff-customers.js?v=lou-registry-20261201"></script>
 <script src="/staff-inbox.js?v=customer-workflow-v1"></script>
 <script src="/staff-navigation.js?v=customers-v39-20261028"></script>
 <script src="/staff-passcode.js?v=customer-workflow-v1"></script>

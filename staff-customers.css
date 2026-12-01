@@ -254,3 +254,21 @@ button.insights-kpi{display:block;text-align:left;color:var(--text);font:inherit
 .customer-lou-review{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 
 html[data-ios-theme] .faris-staff .insights-kpi.lou small:first-of-type{display:block}
+
+.customer-local-nav{display:flex;margin-block:0 16px}
+.customer-lou-registry{display:grid;gap:16px}
+.customer-lou-registry h3,.customer-lou-registry p{margin:0}
+.customer-lou-registry>button{justify-self:start}
+.lou-registry-filters,.lou-registry-search{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.lou-registry-filters button[aria-pressed="true"]{outline:2px solid var(--accent,#6751dc);outline-offset:-2px}
+.lou-registry-filters button span{margin-inline-start:6px;font-variant-numeric:tabular-nums}
+.lou-registry-search input{margin:0;max-width:320px;flex:1 1 200px;min-width:0}
+.lou-registry-list{display:grid;gap:8px}
+.lou-registry-record{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:8px 14px}
+.lou-registry-record p{overflow-wrap:anywhere}
+@media(max-width:560px){
+ .lou-registry-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .lou-registry-record{grid-template-columns:minmax(0,1fr) auto}
+ .lou-registry-record>div:nth-child(2){grid-column:1;grid-row:2}
+ .lou-registry-record>button{grid-column:2;grid-row:1 / span 2}
+}

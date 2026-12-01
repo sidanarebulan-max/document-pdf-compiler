@@ -28,7 +28,16 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
    if(url.pathname.endsWith('/lead-hub-customers')){
     if(revoked&&b.action==='get')return route.fulfill({status:403,contentType:'application/json',headers,body:JSON.stringify({ok:false,error:'Profile access changed'})});
     customer.files=allFiles.filter(f=>f.customer_id===leadId);
-    if(b.action==='lou_scan_queue')result={ok:true,files:[{file_id:legacyId,lead_id:leadId,can_retry:false}]};
+    if(b.action==='lou_registry'){
+     const letter=customer.lou_letters?.find(row=>row.issued_on),estimate=customer.lou_estimates?.[0];
+     const status=letter&&role==='admin'?'confirmed':letter||estimate?'detected':'undated';
+     const matched=!b.search||customer.lead.customer_name.toLowerCase().includes(b.search.toLowerCase());
+     const found={id:leadId,customer_name:customer.lead.customer_name,model:customer.lead.model,staff_name:user.display_name,status,
+      letter_id:letter?.id,issued_on:letter?.issued_on||estimate?.issued_on,date_source:letter?'staff':estimate?'system':null};
+     result={ok:true,counts:{all:matched?1:0,confirmed:0,detected:0,undated:0,...(matched?{[status]:1}:{})},
+      records:matched&&(b.status==='all'||b.status===status)?[found]:[],next_offset:null};
+    }
+    else if(b.action==='lou_scan_queue')result={ok:true,files:[{file_id:legacyId,lead_id:leadId,can_retry:false}]};
     else if(b.action==='save_lou_scan'){
      assert.equal(b.account_id,user.id);
      const scan=validate(b.action,b.data);
@@ -300,6 +309,47 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  await page.locator('#customerBack').click();
  await page.getByRole('button',{name:'LOU Belum Disahkan (0)',exact:true}).waitFor();
  await page.getByText('Tiada LOU belum disahkan dalam tapisan ini.',{exact:true}).waitFor();
+
+ const registry=page.locator('#customerLouRegistry'), louList=page.locator('#customerLouRegistryList');
+ const filterLou=status=>registry.locator('[data-lou-registry-filter="'+status+'"]');
+ await page.locator('#customerLouRegistryOpen').click();
+ await registry.getByRole('heading',{name:'Senarai LOU'}).waitFor();
+ await louList.getByText('Customer Ujian',{exact:true}).waitFor();
+ assert.equal(await page.locator('#customersDirectory').isVisible(),false);
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ await filterLou('confirmed').click();
+ if(role==='admin')await louList.getByText('Disahkan Admin',{exact:true}).waitFor();
+ else await registry.getByText('Tiada rekod LOU untuk paparan ini.').waitFor();
+
+ customer.lou_letters=[];
+ customer.lou_estimates=[{file_id:legacyId,issued_on:'2026-12-02'}];
+ await filterLou('detected').click();
+ await louList.getByText('Dikesan Sistem',{exact:true}).waitFor();
+ await page.locator('#customerLouRegistrySearch').getByRole('searchbox').fill('ZZZ');
+ await registry.getByRole('button',{name:'Cari',exact:true}).click();
+ await registry.getByText('Tiada rekod LOU untuk paparan ini.').waitFor();
+ await page.locator('#customerLouRegistrySearch').getByRole('searchbox').fill('Customer Ujian');
+ await registry.getByRole('button',{name:'Cari',exact:true}).click();
+ await louList.getByText('Dikesan Sistem',{exact:true}).waitFor();
+ if(role==='admin'){
+  await louList.getByRole('button',{name:'Semak LOU'}).click();
+  await louDialog.getByRole('heading',{name:'Sahkan tarikh LOU'}).waitFor();
+  assert.equal(await page.locator('#customerLouDate').inputValue(),'2026-12-02');
+  await louDialog.getByRole('button',{name:'Sahkan LOU',exact:true}).click();
+  await louDialog.waitFor({state:'hidden'});
+ }else{
+  await louList.getByRole('button',{name:'Lihat profil'}).click();
+  await page.locator('#customerDetail').waitFor();
+ }
+ await page.getByRole('button',{name:'← Senarai LOU',exact:true}).click();
+ if(role==='admin')await registry.getByText('Tiada rekod LOU untuk paparan ini.').waitFor();
+ else await louList.getByText('Dikesan Sistem',{exact:true}).waitFor();
+ customer.lou_letters=[];
+ customer.lou_estimates=[];
+ await filterLou('undated').click();
+ await louList.getByText('Tiada Status',{exact:true}).waitFor();
+ await page.locator('#customerLouRegistryBack').click();
+ await page.locator('#customersDirectory').waitFor();
 
  const form=page.locator('#customerCreateForm'),save=page.locator('#customerCreateSave');
  await page.locator('#customerCreateOpen').click();

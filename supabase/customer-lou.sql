@@ -69,7 +69,7 @@ begin
  update public.lead_hub_customer_profiles set lou_received=true,updated_at=clock_timestamp(),revision=revision+1 where lead_id=_lead;
  insert into public.lead_hub_customer_events(lead_id,actor_id,actor_name,actor_code,event_type,details,operation_id)
  values(_lead,_actor,actor.display_name,actor.staff_code,'lou_recorded',
-  jsonb_build_object('request',_data,'lou_id',saved.id,'bank_name',saved.bank_name,
+  jsonb_build_object('request',_data,'lou_id',saved.id,'actor_role',actor.role,'bank_name',saved.bank_name,
    'issued_on',saved.issued_on,'issued_time',saved.issued_time,'uploaded_at',saved.uploaded_at,'corrected',letter_id is not null),_operation);
  return jsonb_build_object('ok',true);
 end;$$;
