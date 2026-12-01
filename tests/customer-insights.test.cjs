@@ -4,6 +4,9 @@ test('Malaysia date presets respect UTC midnight, Monday weeks and month boundar
  assert.equal(core.localDate(new Date('2026-10-29T15:59:59Z')),'2026-10-29');assert.equal(core.localDate(new Date('2026-10-29T16:00:00Z')),'2026-10-30');
  assert.deepEqual(core.preset('week',new Date('2026-11-01T04:00:00Z')),{from:'2026-10-26',to:'2026-11-01'});
  assert.deepEqual(core.preset('month',new Date('2026-12-31T16:00:00Z')),{from:'2027-01-01',to:'2027-01-01'});assert.deepEqual(core.preset('all'),{from:'',to:''});
+ assert.deepEqual(core.preset('last_month',new Date('2026-11-30T16:00:00Z')),{from:'2026-11-01',to:'2026-11-30'});
+ assert.deepEqual(core.preset('last_month',new Date('2026-12-31T16:00:00Z')),{from:'2026-12-01',to:'2026-12-31'});
+ assert.deepEqual(core.preset('last_month',new Date('2028-02-29T16:00:00Z')),{from:'2028-02-01',to:'2028-02-29'});
  assert.ok(core.validRange('2028-02-29','2028-03-01'));assert.ok(!core.validRange('2026-02-29','2026-03-01'));assert.ok(!core.validRange('2026-11-01','2026-10-01'));assert.ok(!core.validRange('2026-02-31',''));assert.ok(core.bucketLabel('2026-10-26','week').startsWith('Minggu'));
 });
 test('WhatsApp weeks are seven Monday–Sunday dates across year and leap-day boundaries',()=>{

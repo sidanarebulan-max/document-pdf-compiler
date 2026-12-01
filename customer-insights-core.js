@@ -4,6 +4,12 @@ function localDate(now=new Date()){const p=Object.fromEntries(new Intl.DateTimeF
 function preset(kind,now=new Date()){
  const today=localDate(now),d=new Date(today+'T00:00:00Z');
  if(kind==='all')return {from:'',to:''};
+ if(kind==='last_month'){
+  d.setUTCDate(0);
+  const to=d.toISOString().slice(0,10);
+  d.setUTCDate(1);
+  return {from:d.toISOString().slice(0,10),to};
+ }
  if(kind==='week')d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
  if(kind==='month')d.setUTCDate(1);
  return {from:d.toISOString().slice(0,10),to:today};

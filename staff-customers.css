@@ -248,3 +248,7 @@ button.insights-kpi{display:block;text-align:left;color:var(--text);font:inherit
 #customerLouFeedback.error{color:var(--danger,#b42318)}
 #customerLouDialog [hidden]{display:none}
 #customersList .customer-lou-row{display:block;overflow-wrap:anywhere}
+.customer-insight-active{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:14px}
+.customer-insight-active[hidden]{display:none}
+.customer-insight-active p,.customer-lou-review p{margin:0;overflow-wrap:anywhere}
+.customer-lou-review{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}

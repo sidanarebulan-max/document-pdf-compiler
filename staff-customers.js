@@ -123,7 +123,7 @@ function renderInsights(d,filters){
  const louHint=stats.lou_open==null?'Satu kiraan bagi setiap pelanggan':countNumber(stats.lou_open)+' menunggu serahan';
  const cards=[['Jumlah LOU Diterbitkan',stats.lou,louHint,'lou'],['DAH DELIVERY',stats.delivered,'Kereta telah diserahkan','delivered'],['PENDING',stats.pending,'Aktif, belum LOU / Deliver','pending'],['TRADE IN',stats.trade_in,'Profil ditanda Trade In','trade_in']];
  $('customerInsightsResult').innerHTML='<div class="insights-kpis">'+cards.map(([label,value,hint,key])=>'<button type="button" class="insights-kpi '+key+'" data-insight-bucket="'+key+'" aria-pressed="'+String(filters.bucket===key)+'"><span>'+label+'</span><strong>'+countNumber(value)+'</strong><small>'+esc(hint)+'</small><small class="insights-kpi-link">Lihat senarai →</small></button>').join('')+'</div>'+
- (Number(stats.lou_undated)>0?'<button type="button" class="secondary mini customer-lou-review" data-insight-bucket="lou_undated" aria-pressed="'+String(filters.bucket==='lou_undated')+'">'+countNumber(stats.lou_undated)+' LOU belum sah tarikh · Semak →</button>':'')+
+ (Number(stats.lou_undated)>0?'<div class="customer-lou-review"><p class="muted small">'+countNumber(stats.lou_undated)+' pelanggan ditanda LOU dan masih menunggu pengesahan tarikh terbit untuk kiraan bulanan.</p><button type="button" class="secondary mini" data-insight-bucket="lou_undated" aria-pressed="'+String(filters.bucket==='lou_undated')+'">Semak LOU tanpa tarikh →</button></div>':'')+
  '<details class="customer-mobile-fold" data-customer-fold="analysis"><summary>Pecahan jualan</summary><div class="insights-meta"><span>Pelanggan unik dalam tapisan <b>'+countNumber(stats.total)+'</b></span><span>Tangguh <b>'+countNumber(stats.on_hold)+'</b></span><span>Tidak diteruskan <b>'+countNumber(stats.cancelled)+'</b></span><span>'+esc(filters.from||'Awal rekod')+' → '+esc(filters.to||'Terkini')+' · Waktu Malaysia</span></div>'+
  '<p class="muted small insights-help">Tekan model / varian, warna atau status untuk lihat senarai pelanggan di bawah.</p><div class="insights-breakdowns">'+insightBars('Model & varian',d.vehicles||[],total,'vehicle')+insightBars('Warna kereta',d.colours||[],total,'colour')+insightBars('Status jualan',d.statuses||[],total,'status',STATUSES)+'</div></details>';
  $('customerInsightsContext').textContent='Dikemas kini '+when(d.generated_at)+' · '+countNumber(total)+' pelanggan dalam senarai'+(filters.bucket?' · '+BUCKETS[filters.bucket]:'')+'. Kotak angka ikut tapisan di bawah; pilih kotak lain untuk tukar kategori.';
@@ -133,7 +133,10 @@ function renderInsights(d,filters){
 function renderFilterSummary(filters){
  const labels=[];for(const id of ['customersModel','customersVariant','customersColour','customersStatus','customersStaff','customersFollow','customersBank','customersBankStatus'])if($(id).value)labels.push($(id).selectedOptions[0]?.textContent||'');
  if(filters.bank_from||filters.bank_to)labels.push('Bank submit '+(filters.bank_from||'awal rekod')+' → '+(filters.bank_to||'terkini'));
- if(filters.bucket)labels.unshift(BUCKETS[filters.bucket]);if(filters.search)labels.push('Carian: '+filters.search);
+ if(filters.search)labels.push('Carian: '+filters.search);
+ $('customerInsightActive').hidden=!labels.length;
+ $('customerInsightActiveText').textContent=labels.length?'Tapisan pelanggan aktif · '+labels.join(' · '):'';
+ if(filters.bucket)labels.unshift(BUCKETS[filters.bucket]);
  $('customerActiveFilters').textContent=labels.length?'Senarai: '+labels.join(' · '):'Senarai semua pelanggan dalam tempoh dipilih.';
  $('customersClearFilters').disabled=!labels.length&&!filters.from&&!filters.to&&(!filters.basis||filters.basis==='activity');
 }
@@ -438,6 +441,9 @@ function renderLouLetters(){
  if(letters.length)$('cpLou').checked=true;
  $('customerLouSummary').textContent=first?'Dikira sekali · '+louDateText(first.issued_on,first.issued_time):
   customer.profile.lou_received||letters.length?'LOU direkodkan · Sahkan tarikh terbit untuk kiraan mengikut tempoh.':'Belum ada LOU direkodkan.';
+ document.querySelectorAll('[data-lou-open]').forEach(button=>{
+  button.textContent=customer.profile.lou_received&&!letters.length?'Sahkan tarikh LOU':'+ Tambah LOU';
+ });
  $('customerLouList').innerHTML=letters.map(letter=>'<article class="customer-file"><div><b>'+esc(letter.bank_name||'LOU')+'</b><small>'+esc(louDateText(letter.issued_on,letter.issued_time))+'</small>'+
   (letter.uploaded_at?'<small>'+esc((letter.file_name?letter.file_name+' · ':'')+'Dimuat naik '+when(letter.uploaded_at))+'</small>':'')+
   '</div><div class="customer-row-actions">'+(letter.file_id?'<button type="button" class="secondary" data-lou-preview="'+esc(letter.file_id)+'">Pratonton surat</button>':'')+
@@ -454,14 +460,20 @@ function bindCustomerLou(){
   selection={lead:customer.lead.id,letter,linkedFile:null};
   const used=new Set((customer.lou_letters||[]).map(x=>x.file_id));
   const choices=customer.files.filter(item=>!used.has(item.id)&&/\.(pdf|jpe?g|png|webp)$/i.test(item.original_name));
+  const likely=choices.filter(item=>/(^|[^a-z])l[ ._-]*o[ ._-]*u([^a-z]|$)|letter[ _-]+of[ _-]+undertaking|surat[ _-]+aku[ _-]*janji/i.test(item.original_name));
   existing.replaceChildren(new Option('Pilih dokumen',''),...choices.map(item=>new Option(item.original_name,item.id)));
   $('customerLouExistingLabel').hidden=!choices.length;
   const names=[...new Set([...(customer.banks||[]).map(item=>item.bank_name),...catalogue.banks.map(([name])=>name)])];
   $('customerLouBankChoices').replaceChildren(...names.map(name=>new Option(name,name)));
   $('customerLouFileOptions').hidden=!!letter;
-  $('customerLouDialogTitle').textContent=letter?'Edit LOU':'Tambah LOU';
+  const needsDate=customer.profile.lou_received&&!(customer.lou_letters||[]).some(row=>row.issued_on);
+  $('customerLouDialogTitle').textContent=letter?'Edit LOU':needsDate?'Sahkan tarikh LOU':'Tambah LOU';
   date.value=letter?.issued_on||'';time.value=letter?.issued_time?.slice(0,5)||'';bank.value=letter?.bank_name||'';
   save.disabled=false;feedback('');dialog.showModal();
+  if(!letter&&needsDate&&likely.length===1){
+   existing.value=likely[0].id;
+   readExisting();
+  }
  }
  async function readFile(source){
   if(!selection)return;
@@ -491,7 +503,8 @@ function bindCustomerLou(){
   if(view&&!busy)preview(view.dataset.louPreview);
  });
  file.addEventListener('change',()=>{existing.value='';const picked=file.files[0];void readFile(picked?()=>picked:null);});
- existing.addEventListener('change',()=>{file.value='';const id=existing.value;void readFile(id?async()=>(await window.FARIS_INBOX_CLIENT.file(id)).file:null);});
+ function readExisting(){file.value='';const id=existing.value;void readFile(id?async()=>(await window.FARIS_INBOX_CLIENT.file(id)).file:null);}
+ existing.addEventListener('change',readExisting);
  for(const field of [date,time])field.addEventListener('input',()=>{fieldChanges++;save.disabled=false;});
  $('customerLouClose').addEventListener('click',()=>{if(!busy)dialog.close()});
  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
@@ -890,6 +903,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('customersClearFilters').addEventListener('click',()=>{
   $('customersFilterForm').reset();$('customerDateBasis').value='activity';$('customerInsightsPeriod').value='all';insightPreset();directory();
  });
+ $('customerInsightReset').addEventListener('click',()=>{$('customersFilterForm').reset();directory()});
  $('customerInsightsResult').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-insight-bucket')){$('customersBucket').value=$('customersBucket').value===b.dataset.insightBucket?'':b.dataset.insightBucket}else if(b.hasAttribute('data-insight-model')){$('customersModel').value=b.dataset.insightModel;const v=$('customersVariant');if(![...v.options].some(o=>o.value===b.dataset.insightVariant))v.add(new Option(JSON.parse(b.dataset.insightVariant)||'Varian belum diisi',b.dataset.insightVariant));v.value=b.dataset.insightVariant}else if(b.hasAttribute('data-insight-colour')){$('customersColour').value=b.dataset.insightColour}else if(b.hasAttribute('data-insight-status')){$('customersStatus').value=b.dataset.insightStatus}else return;directory().then(()=>{if(user)$('customerListHeading').scrollIntoView({behavior:'smooth',block:'start'})})});
  $('customerInsightsForm').addEventListener('submit',e=>{e.preventDefault();loadInsights()});
  $('customerInsightsPeriod').addEventListener('change',()=>{if($('customerInsightsPeriod').value!=='custom'){insightPreset();loadInsights()}});

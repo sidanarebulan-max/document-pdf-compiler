@@ -112,6 +112,16 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  await page.locator('[data-insight-colour]').click();await page.waitForFunction(()=>document.getElementById('customersColour').value==='\"white\"'&&document.querySelectorAll('#customersList .customer-name-open').length===1);
  await page.locator('[data-insight-status]').click();await page.waitForFunction(()=>document.getElementById('customersStatus').value==='new'&&document.querySelectorAll('#customersList .customer-name-open').length===1);
  await page.locator('[data-insight-bucket=\"lou\"]').click();await page.waitForFunction(()=>document.getElementById('customersTotal').textContent==='0 daripada 0 pelanggan sepadan');assert.equal(await page.locator('#customersList .customer-name-open').count(),0);
+ assert.match(await page.locator('#customerInsightActiveText').innerText(),/Tapisan pelanggan aktif/);
+ const period=page.locator('#customerInsightsPeriod');
+ if(mobile)await page.locator('[data-customer-fold="dates"]>summary').click();
+ await period.selectOption('last_month');
+ const beforeReset=await page.locator('#customerInsightsFrom').inputValue();
+ await page.locator('#customerInsightReset').click();
+ await page.locator('#customerInsightActive').waitFor({state:'hidden'});
+ assert.equal(await period.inputValue(),'last_month');
+ assert.equal(await page.locator('#customerInsightsFrom').inputValue(),beforeReset);
+ assert.equal(await page.locator('#customersBucket').inputValue(),'');
  await page.locator('#customersClearFilters').click();await page.locator('#customersList .customer-name-open').waitFor();
  await page.locator('#customersList .customer-name-open').click();await page.locator('#cpName').waitFor();assert.equal(await page.locator('#cpName').inputValue(),'Customer Ujian');assert.match(await page.locator('#customerLegacyNotes').innerText(),/Catatan WhatsApp asal/);
  const phoneDialog=page.locator('#customerPhoneDialog'),editPhone=page.locator('#customerPhoneOpen');
@@ -220,6 +230,21 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  assert.match(await page.locator('#customerTimelineLou').innerText(),/LOU diterbitkan.*30 Nov 2026/);
  const louTimeline=await page.locator('#customerTimelineDateList').textContent();
  assert.match(louTimeline,/LOU diterbitkan · Bank A.*30 Nov 2026.*LOU dimuat naik · Bank A.*3 Dis 2026/s);
+
+ const legacyId='60000000-0000-4000-8000-000000000001';
+ customer.lou_letters=[];
+ allFiles=allFiles.filter(file=>!/^LOU /.test(file.original_name));
+ allFiles.push({id:legacyId,customer_id:leadId,original_name:'Existing LOU.png',mime_type:'image/png',byte_size:png.length,party:'HIRER',category:'OTHER',created_at:'2026-12-03T04:00:00Z'});
+ await page.locator('#customersRefresh').click();
+ await page.getByRole('button',{name:'Sahkan tarikh LOU',exact:true}).waitFor();
+ await addLou.click();
+ await louDialog.getByText(/Tarikh terbit dikesan/).waitFor();
+ assert.equal(await page.locator('#customerLouExisting').inputValue(),legacyId);
+ assert.equal(await page.locator('#customerLouDate').inputValue(),'2026-12-02');
+ await page.locator('#customerLouSave').click();
+ await louDialog.waitFor({state:'hidden'});
+ assert.equal(customer.lou_letters[0].file_id,legacyId);
+ assert.equal(louUploads,2,'review uses the existing file without another upload');
 
  const form=page.locator('#customerCreateForm'),save=page.locator('#customerCreateSave');
  await page.locator('#customerCreateOpen').click();

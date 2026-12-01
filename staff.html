@@ -13,7 +13,7 @@
  <link rel="stylesheet" href="/staff.css?v=customers-v39-20261028">
  <link rel="stylesheet" href="/staff-gallery.css?v=gallery-catalogue-20261111">
  <link rel="stylesheet" href="/customer-workflow.css?v=1">
- <link rel="stylesheet" href="/staff-customers.css?v=lou-activity-20261201">
+ <link rel="stylesheet" href="/staff-customers.css?v=lou-review-20261201">
  <style>
   .credential{border:1px solid #405e98;background:linear-gradient(135deg,#101d38,#1d3156);border-radius:14px;padding:16px;margin-top:10px}
   .credential strong{display:block;color:#96baff;font-size:10px;letter-spacing:1.5px}
@@ -426,7 +426,7 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
   <div class="insights-heading"><div><p class="eyebrow">SALES INSIGHTS</p><h3 id="customerInsightsTitle">Gambaran jualan pelanggan</h3><p class="muted small">Ringkasan status semasa mengikut tapisan dan tempoh yang dipilih.</p></div><span class="insights-live">Data sebenar</span></div>
   <details class="customer-mobile-fold" data-customer-fold="dates"><summary>Tempoh &amp; tarikh</summary>
   <form id="customerInsightsForm" class="insights-filters customer-date-filters">
-   <label>Tempoh<select id="customerInsightsPeriod"><option value="today">Hari ini</option><option value="week">Minggu ini</option><option value="month" selected>Bulan ini</option><option value="all">Semua tarikh</option><option value="custom">Pilih tarikh</option></select></label>
+   <label>Tempoh<select id="customerInsightsPeriod"><option value="today">Hari ini</option><option value="week">Minggu ini</option><option value="month" selected>Bulan ini</option><option value="last_month">Bulan lepas</option><option value="all">Semua tarikh</option><option value="custom">Pilih tarikh</option></select></label>
    <label>Kira ikut<select id="customerDateBasis"><option value="activity">Tarikh aktiviti jualan</option><option value="received">Lead diterima</option><option value="created">Rekod dimasukkan</option><option value="updated">Kemas kini terakhir</option><option value="delivered">Tarikh serahan</option></select></label>
    <label>Dari tarikh<input id="customerInsightsFrom" type="date" min="2000-01-01" max="2100-12-31"></label>
    <label>Hingga tarikh<input id="customerInsightsTo" type="date" min="2000-01-01" max="2100-12-31"></label>
@@ -436,6 +436,7 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
   <p class="muted small insights-context" id="customerInsightsContext">Memuatkan ringkasan…</p>
   <details class="insights-definition"><summary>Bagaimana angka ini dikira?</summary><p>Satu pelanggan dikira sekali dalam LOU dan kekal dikira selepas delivery. Jika ada beberapa surat, sistem guna tarikh terbit terawal yang disahkan. Dalam Tarikh aktiviti jualan, LOU ikut tarikh terbit, Dah Delivery ikut tarikh serahan, manakala Pending dan Trade In ikut tarikh lead diterima. Semua tarikh ikut waktu Malaysia. Pelanggan boleh muncul dalam beberapa kotak. Jumlah pelanggan unik dikira sekali. LOU tanpa tarikh tersenarai untuk disemak dan masuk dalam jumlah LOU apabila Semua tarikh dipilih.</p></details>
   </details>
+  <div class="customer-insight-active" id="customerInsightActive" hidden><p id="customerInsightActiveText" aria-live="polite"></p><button type="button" class="secondary mini" id="customerInsightReset">Buang tapisan pelanggan</button></div>
   <div id="customerInsightsResult" aria-live="polite" aria-busy="false"></div>
 
  </section>
@@ -785,13 +786,13 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="/inbox-client.js?v=customer-workflow-v1"></script>
 <script src="/staff-gallery.js?v=gallery-model-colours-20261111"></script>
-<script src="/customer-insights-core.js?v=whatsapp-week-v60-20261109"></script>
+<script src="/customer-insights-core.js?v=lou-review-20261201"></script>
 <script src="/application-form-core.js?v=staff-template-20261127"></script>
 <script src="/vso-variants.js?v=profile-sync-20261127"></script>
 <script src="/customer-workflow.js?v=customer-phones-20261127"></script>
 <script src="/customer-catalogue.js?v=20261126"></script>
-<script src="/customer-lou.js?v=lou-activity-20261201"></script>
-<script src="/staff-customers.js?v=lou-activity-20261201"></script>
+<script src="/customer-lou.js?v=lou-review-20261201"></script>
+<script src="/staff-customers.js?v=lou-review-20261201"></script>
 <script src="/staff-inbox.js?v=customer-workflow-v1"></script>
 <script src="/staff-navigation.js?v=customers-v39-20261028"></script>
 <script src="/staff-passcode.js?v=customer-workflow-v1"></script>
