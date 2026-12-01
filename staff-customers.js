@@ -185,7 +185,7 @@ async function directory(append=false){
  finally{if(gen===epoch&&id===listing){host.setAttribute('aria-busy','false');$('customersList').setAttribute('aria-busy','false');$('customersMore').disabled=false}}
 }
 const LOU_REGISTRY_HINTS={
- all:'Semua tarikh. Satu rekod bagi setiap pelanggan.',
+ all:'Satu rekod bagi setiap pelanggan.',
  confirmed:'Tarikh terbit telah disahkan oleh admin.',
  detected:'Tarikh daripada bacaan sistem atau isian staf sedang menunggu pengesahan admin.',
  undated:'LOU direkodkan, tetapi tarikh terbit belum dikenal pasti.'
@@ -218,13 +218,17 @@ async function loadLouRegistry(append=false){
  const gen=epoch,seq=++louRegistrySequence,list=$('customerLouRegistryList'),message=$('customerLouRegistryMessage'),more=$('customerLouRegistryMore');
  const tabs=[...$('customerLouRegistryFilters').querySelectorAll('[data-lou-registry-filter]')];
  for(const button of tabs)button.setAttribute('aria-pressed',String(button.dataset.louRegistryFilter===louRegistryView));
- $('customerLouRegistryHint').textContent=LOU_REGISTRY_HINTS[louRegistryView];
+ const period=$('customerLouRegistryPeriod').value;
+ const range=insightCore.preset(period);
+ const scope=period==='all'?'Semua tarikh':'Tarikh terbit '+day(range.from)+(range.from===range.to?'':' hingga '+day(range.to))+' (MYT)';
+ const undatedHint=period!=='all'&&louRegistryView==='undated'?' Pilih Semua tarikh untuk semak rekod tanpa tarikh.':'';
+ $('customerLouRegistryHint').textContent=scope+' · '+LOU_REGISTRY_HINTS[louRegistryView]+undatedHint;
  if(!append){
   list.replaceChildren();louRegistryOffset=null;more.classList.add('hide');
  }
  list.setAttribute('aria-busy','true');more.disabled=true;message.textContent='Memuatkan rekod LOU…';
  try{
-  const result=await request('lou_registry',{status:louRegistryView,search:louRegistrySearch,offset:append?louRegistryOffset:0});
+  const result=await request('lou_registry',{status:louRegistryView,search:louRegistrySearch,...range,offset:append?louRegistryOffset:0});
   if(gen!==epoch||seq!==louRegistrySequence||!louRegistryView)return;
   for(const button of tabs)button.querySelector('span').textContent='('+countNumber(result.counts[button.dataset.louRegistryFilter])+')';
   list.insertAdjacentHTML('beforeend',result.records.map(renderLouRegistryRecord).join(''));
@@ -251,6 +255,7 @@ function bindLouRegistry(openLou){
   const button=e.target.closest('[data-lou-registry-filter]');
   if(button&&button.dataset.louRegistryFilter!==louRegistryView){louRegistryView=button.dataset.louRegistryFilter;loadLouRegistry();}
  });
+ $('customerLouRegistryPeriod').addEventListener('change',()=>loadLouRegistry());
  $('customerLouRegistrySearch').addEventListener('submit',e=>{
   e.preventDefault();louRegistrySearch=e.currentTarget.elements.search.value.trim();loadLouRegistry();
  });

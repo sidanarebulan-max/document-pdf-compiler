@@ -28,7 +28,12 @@ async function handler(req:Request){
   const status=b.status??'all',search=b.search??'',offset=b.offset??0;
   if(!['all','confirmed','detected','undated'].includes(status)||typeof search!=='string'||search.length>100||
      !Number.isInteger(offset)||offset<0||offset>1000000000)return json(req,{ok:false,error:'Tapisan LOU tidak sah.'},400);
-  const {data,error}=await db.rpc('lead_hub_lou_registry',{_actor:a.id,_status:status,_search:search.trim(),_offset:offset});
+  let dates;
+  try{dates=insightsFilters({from:b.from,to:b.to},STATUSES,isId);}
+  catch(e){return json(req,{ok:false,error:e.message},400);}
+  const {data,error}=await db.rpc('lead_hub_lou_registry',{
+   _actor:a.id,_status:status,_search:search.trim(),_offset:offset,_from:dates._from,_to:dates._to
+  });
   if(error)throw error;
   return json(req,{ok:true,...data});
  }

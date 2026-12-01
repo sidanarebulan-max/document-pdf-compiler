@@ -13,7 +13,7 @@
  <link rel="stylesheet" href="/staff.css?v=customers-v39-20261028">
  <link rel="stylesheet" href="/staff-gallery.css?v=gallery-catalogue-20261111">
  <link rel="stylesheet" href="/customer-workflow.css?v=1">
- <link rel="stylesheet" href="/staff-customers.css?v=lou-preview-20261201">
+ <link rel="stylesheet" href="/staff-customers.css?v=lou-periods-20261201">
  <style>
   .credential{border:1px solid #405e98;background:linear-gradient(135deg,#101d38,#1d3156);border-radius:14px;padding:16px;margin-top:10px}
   .credential strong{display:block;color:#96baff;font-size:10px;letter-spacing:1.5px}
@@ -475,6 +475,14 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
   </div>
   <p class="muted small" id="customerLouRegistryHint"></p>
   <form class="lou-registry-search" id="customerLouRegistrySearch">
+   <label for="customerLouRegistryPeriod" class="sr-only">Tempoh tarikh terbit LOU</label>
+   <select id="customerLouRegistryPeriod" name="period">
+    <option value="all">Semua tarikh</option>
+    <option value="today">Hari ini</option>
+    <option value="week">Minggu ini</option>
+    <option value="month">Bulan ini</option>
+    <option value="last_month">Bulan lepas</option>
+   </select>
    <input type="search" name="search" maxlength="100" placeholder="Cari nama atau nombor telefon" aria-label="Cari pelanggan dalam LOU">
    <button type="submit" class="secondary">Cari</button>
   </form>
@@ -832,7 +840,7 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
 <script src="/customer-workflow.js?v=customer-phones-20261127"></script>
 <script src="/customer-catalogue.js?v=20261126"></script>
 <script src="/customer-lou.js?v=lou-preview-20261201"></script>
-<script src="/staff-customers.js?v=lou-preview-20261201"></script>
+<script src="/staff-customers.js?v=lou-periods-20261201"></script>
 <script src="/staff-inbox.js?v=customer-workflow-v1"></script>
 <script src="/staff-navigation.js?v=customers-v39-20261028"></script>
 <script src="/staff-passcode.js?v=customer-workflow-v1"></script>

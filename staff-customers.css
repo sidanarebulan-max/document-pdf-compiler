@@ -263,6 +263,7 @@ html[data-ios-theme] .faris-staff .insights-kpi.lou small:first-of-type{display:
 .lou-registry-filters button[aria-pressed="true"]{outline:2px solid var(--accent,#6751dc);outline-offset:-2px}
 .lou-registry-filters button span{margin-inline-start:6px;font-variant-numeric:tabular-nums}
 .lou-registry-search input{margin:0;max-width:320px;flex:1 1 200px;min-width:0}
+.lou-registry-search select{margin:0;width:auto;max-width:100%}
 .lou-registry-list{display:grid;gap:8px}
 .lou-registry-record{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:8px 14px}
 .lou-registry-record p{overflow-wrap:anywhere}

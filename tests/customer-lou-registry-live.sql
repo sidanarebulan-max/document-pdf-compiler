@@ -44,12 +44,26 @@ begin
  assert data#>>'{records,0,date_source}'='system' and data#>>'{records,1,date_source}'='staff';
  assert data#>>'{records,1,letter_id}' is not null;
  select l.id,l.updated_at into record_id,revision from public.lead_hub_customer_lou l where l.lead_id=staff_dated;
+ -- Separate the staff and admin saves when both are recorded in this test transaction.
+ update public.lead_hub_customer_events set created_at=now()-interval '1 second'
+ where lead_id=staff_dated and event_type='lou_recorded';
  perform public.lead_hub_customer_save_lou(admin_id,staff_dated,
   jsonb_build_object('id',record_id,'expected_updated_at',revision,'issued_on','2026-11-23'),gen_random_uuid());
  data:=public.lead_hub_lou_registry(admin_id,'confirmed',marker,0);
  assert data->'counts'='{"all":5,"confirmed":2,"detected":1,"undated":2}'::jsonb;
  assert jsonb_array_length(data->'records')=2;
+ data:=public.lead_hub_lou_registry(admin_id,'all',marker,0,'2026-11-24','2026-11-25');
+ assert data->'counts'='{"all":2,"confirmed":1,"detected":1,"undated":0}'::jsonb;
+ assert data#>>'{records,0,id}'=detected::text and data#>>'{records,1,id}'=approved::text;
+ data:=public.lead_hub_lou_registry(staff_id,'confirmed',marker,0,'2026-11-23','2026-11-23');
+ assert data->'counts'='{"all":1,"confirmed":1,"detected":0,"undated":0}'::jsonb;
+ assert data#>>'{records,0,id}'=staff_dated::text;
+ data:=public.lead_hub_lou_registry(admin_id,'undated',marker,0,'2026-11-01','2026-11-30');
+ assert jsonb_array_length(data->'records')=0;
+ data:=public.lead_hub_lou_registry(admin_id,'undated',marker,0,null,null);
+ assert jsonb_array_length(data->'records')=2;
+ assert not has_function_privilege('authenticated','public.lead_hub_lou_registry(uuid,text,text,integer,date,date)','execute');
  assert not has_function_privilege('authenticated','public.lead_hub_lou_registry(uuid,text,text,integer)','execute');
 end $$;
 rollback;
-select 'PASS LOU registry groups system estimates, staff dates, admin confirmations and missing dates with scoped access' as verification;
+select 'PASS LOU registry groups system estimates, staff dates, admin confirmations and missing dates with scoped access and inclusive issue-date filters' as verification;

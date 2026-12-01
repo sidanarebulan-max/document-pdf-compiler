@@ -1,4 +1,4 @@
-create function public.lead_hub_lou_registry(_actor uuid,_status text,_search text,_offset integer)
+create function public.lead_hub_lou_registry(_actor uuid,_status text,_search text,_offset integer,_from date,_to date)
 returns jsonb language sql stable security invoker set search_path='' as $$
  with actor as (
   select id,role from public.lead_hub_accounts where id=_actor and active
@@ -40,18 +40,27 @@ returns jsonb language sql stable security invoker set search_path='' as $$
   where (p.lou_received or letter.id is not null or estimate.issued_on is not null
     or exists(select 1 from public.lead_hub_lou_scan_candidates q where q.lead_id=l.id))
    and (_search='' or strpos(lower(l.customer_name),lower(_search))>0 or public.lead_hub_customer_phone_matches(l.id,_search))
+ ), period as materialized (
+  select * from scoped where public.lead_hub_lou_in_period(issued_on,_from,_to)
  ), matching as materialized (
-  select * from scoped where _status='all' or status=_status
+  select * from period where _status='all' or status=_status
  ), page as (
   select * from matching order by issued_on desc nulls last,issued_time desc nulls last,customer_name,id
   offset _offset limit 50
  )
  select jsonb_build_object(
   'counts',(select jsonb_build_object('all',count(*),'confirmed',count(*) filter(where status='confirmed'),
-   'detected',count(*) filter(where status='detected'),'undated',count(*) filter(where status='undated')) from scoped),
+   'detected',count(*) filter(where status='detected'),'undated',count(*) filter(where status='undated')) from period),
   'records',coalesce((select jsonb_agg(to_jsonb(p) order by issued_on desc nulls last,issued_time desc nulls last,customer_name,id) from page p),'[]'::jsonb),
   'next_offset',case when _offset+50<(select count(*) from matching) then _offset+50 end
  );
+$$;
+revoke all on function public.lead_hub_lou_registry(uuid,text,text,integer,date,date) from public,anon,authenticated;
+grant execute on function public.lead_hub_lou_registry(uuid,text,text,integer,date,date) to service_role;
+
+create or replace function public.lead_hub_lou_registry(_actor uuid,_status text,_search text,_offset integer)
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select public.lead_hub_lou_registry(_actor,_status,_search,_offset,null::date,null::date);
 $$;
 revoke all on function public.lead_hub_lou_registry(uuid,text,text,integer) from public,anon,authenticated;
 grant execute on function public.lead_hub_lou_registry(uuid,text,text,integer) to service_role;

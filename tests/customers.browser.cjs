@@ -31,9 +31,10 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
     if(b.action==='lou_registry'){
      const letter=customer.lou_letters?.find(row=>row.issued_on),estimate=customer.lou_estimates?.[0];
      const status=letter&&role==='admin'?'confirmed':letter||estimate?'detected':'undated';
-     const matched=!b.search||customer.lead.customer_name.toLowerCase().includes(b.search.toLowerCase());
+     const nameMatches=!b.search||customer.lead.customer_name.toLowerCase().includes(b.search.toLowerCase());
      const found={id:leadId,customer_name:customer.lead.customer_name,model:customer.lead.model,staff_name:user.display_name,status,
       letter_id:letter?.id,issued_on:letter?.issued_on||estimate?.issued_on,date_source:letter?'staff':estimate?'system':null};
+     const matched=nameMatches&&(!b.from||found.issued_on>=b.from)&&(!b.to||found.issued_on<=b.to);
      result={ok:true,counts:{all:matched?1:0,confirmed:0,detected:0,undated:0,...(matched?{[status]:1}:{})},
       records:matched&&(b.status==='all'||b.status===status)?[found]:[],next_offset:null};
     }
@@ -368,6 +369,30 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  customer.lou_estimates=[];
  await filterLou('undated').click();
  await louList.getByText('Tiada Status',{exact:true}).waitFor();
+ const louPeriod=page.locator('#customerLouRegistryPeriod');
+ await louPeriod.selectOption('last_month');
+ await registry.getByText('Tiada rekod LOU untuk paparan ini.').waitFor();
+ await registry.getByText(/Pilih Semua tarikh untuk semak rekod tanpa tarikh/).waitFor();
+
+ customer.lou_estimates=[{file_id:legacyId,issued_on:'2026-12-02'}];
+ await filterLou('detected').click();
+ await registry.getByText('Tiada rekod LOU untuk paparan ini.').waitFor();
+ for(const [period,from,to,found] of [
+  ['today','2026-12-03','2026-12-03',false],
+  ['week','2026-11-30','2026-12-03',true],
+  ['month','2026-12-01','2026-12-03',true],
+  ['last_month','2026-11-01','2026-11-30',false],
+  ['all','','',true]
+ ]){
+  const sent=page.waitForRequest(request=>{
+   const body=request.method()==='POST'&&request.postDataJSON();
+   return body?.action==='lou_registry'&&body.status==='detected'&&body.from===from&&body.to===to&&body.search==='Customer Ujian'&&body.offset===0;
+  });
+  await louPeriod.selectOption(period);
+  await sent;
+  if(found)await louList.getByText('Dikesan Sistem',{exact:true}).waitFor();
+  else await registry.getByText('Tiada rekod LOU untuk paparan ini.').waitFor();
+ }
  await page.locator('#customerLouRegistryBack').click();
  await page.locator('#customersDirectory').waitFor();
 
