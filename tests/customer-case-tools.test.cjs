@@ -3,8 +3,8 @@ const src=fs.readFileSync('staff-customers.js','utf8');
 function fixture(){
  const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,{value:'',checked:false,textContent:'',dataset:{},required:false,options:[],showModal(){this.shown=true},scrollIntoView(){this.scrolled=true}});return nodes.get(id)};
  const saved={customer_name:'Customer',model:'e.MAS 5',variant:'Premium',colour:'White',sales_status:'documents',booking_status:'paid',booking_amount:'100',deposit:'5000',selling_price:'75800',loan_amount:'60000',guarantor_required:true,lou_received:false,trade_in:false,closure_reason:'',expected_revision:7,expected_lead_updated_at:'2026-10-30T01:00:00Z'};
- const ctx={esc:s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),when:()=> '30/10/2026',$:node,STATUSES:{documents:'Mengumpul dokumen',approved:'Loan Lulus – Tunggu Delivery',delivery:'Persiapan Delivery',delivered:'Dah Delivery',on_hold:'Tangguh',cancelled:'Tidak diteruskan'},PARTIES:{HIRER:'Pemohon',GUARANTOR:'Penjamin',REBATE:'Rebate'},profileValues:()=>({...saved}),notice:t=>node('notice').textContent=t,showTab:t=>node('tab').value=t,document:{querySelectorAll:()=>[]}};
- vm.createContext(ctx);vm.runInContext("let selected=new Set(),customer={files:[],profile:{sales_status:'documents',lou_received:false,trade_in:false,closure_reason:''}},busy=false,dirty=false;"+src.slice(src.indexOf('function caseStage('),src.indexOf('function renderProfile('))+";globalThis.markup=referenceFilesMarkup;globalThis.show=openCaseStatus;globalThis.values=caseStatusValues;globalThis.reason=caseReasonRequired;globalThis.stage=caseStage;globalThis.timeline=(profile,lead={},dates=new Map())=>renderSalesTimeline(profile,lead,dates);globalThis.recordSalesDates=recordSalesDates;globalThis.makeDirty=()=>{dirty=true};",ctx);
+ const ctx={esc:s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),when:()=> '30/10/2026',day:v=>v,$:node,STATUSES:{documents:'Mengumpul dokumen',approved:'Loan Lulus – Tunggu Delivery',delivery:'Persiapan Delivery',delivered:'Dah Delivery',on_hold:'Tangguh',cancelled:'Tidak diteruskan'},PARTIES:{HIRER:'Pemohon',GUARANTOR:'Penjamin',REBATE:'Rebate'},profileValues:()=>({...saved}),notice:t=>node('notice').textContent=t,showTab:t=>node('tab').value=t,document:{querySelectorAll:()=>[]}};
+ vm.createContext(ctx);vm.runInContext("let selected=new Set(),customer={files:[],profile:{sales_status:'documents',lou_received:false,trade_in:false,closure_reason:''}},busy=false,dirty=false;"+src.slice(src.indexOf('function louDateText('),src.indexOf('function louRow('))+src.slice(src.indexOf('function caseStage('),src.indexOf('function renderProfile('))+";globalThis.markup=referenceFilesMarkup;globalThis.show=openCaseStatus;globalThis.values=caseStatusValues;globalThis.reason=caseReasonRequired;globalThis.stage=caseStage;globalThis.timeline=(profile,lead={},dates=new Map(),letters=[])=>renderSalesTimeline(profile,lead,dates,letters);globalThis.recordSalesDates=recordSalesDates;globalThis.makeDirty=()=>{dirty=true};",ctx);
  return {ctx,node,saved};
 }
 test('A case with no attachments can open the status editor',()=>{
@@ -39,7 +39,10 @@ test('Timeline uses recorded status transitions, Malaysia time and actual delive
  assert.match(steps.innerHTML,/Dokumen<\/span><time[^]*?27 Nov 2026<\/span> <span>01:30/);
  assert.doesNotMatch(steps.innerHTML,/(Berminat|Permohonan bank)<\/span><time/);
  assert.match(mobile.innerHTML,/Dokumen<\/span><time/);
- assert.match(node('customerTimelineLou').innerHTML,/LOU diterima<time[^]*?01:30/);
+ assert.match(node('customerTimelineLou').textContent,/Tarikh terbit belum disahkan/);
+ ctx.timeline({sales_status:'documents',lou_received:true},{},dates,[{issued_on:'2026-11-23',issued_time:'15:42:00',uploaded_at:'2026-11-26T17:30:00Z'}]);
+ assert.match(node('customerTimelineLou').textContent,/2026-11-23 · 15:42 MYT/);
+ assert.match(mobile.innerHTML,/LOU diterbitkan[^]*?2026-11-23[^]*?LOU dimuat naik[^]*?01:30/);
  ctx.recordSalesDates(dates,[event('2026-11-28T05:00:00Z',{sales_status:'delivery'},{sales_status:'delivered'})]);
  ctx.timeline({sales_status:'delivered',delivered_at:'2026-11-28T04:15:00Z'},{},dates);
  assert.match(steps.innerHTML,/Dah Delivery<\/span><time[^]*?12:15/);

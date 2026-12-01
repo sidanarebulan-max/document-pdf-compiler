@@ -1,5 +1,6 @@
 const uiAsset=require('./ui-assets.cjs');
 const {chromium}=require('playwright');
+const {PDFDocument}=require('pdf-lib');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
 const leadId='00000000-0000-4000-8000-000000000001',manualId='00000000-0000-4000-8000-000000000002',fileId='10000000-0000-4000-8000-000000000001',unlinkedId='10000000-0000-4000-8000-000000000002',uploadId='10000000-0000-4000-8000-000000000003';
@@ -9,14 +10,16 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  let revoked=false,tick=0,events=[],allFiles=[{id:fileId,customer_id:leadId,original_name:'IC-customer.png',mime_type:'image/png',byte_size:png.length,party:'HIRER',category:'IC',created_at:'2026-10-28T01:00:00Z'},{id:unlinkedId,customer_id:null,original_name:'Penyata-bank.png',mime_type:'image/png',byte_size:png.length,party:'HIRER',category:'BANK',created_at:'2026-10-28T01:00:00Z'}];
  const customer={lead:{id:leadId,customer_name:'Customer Ujian',phone_e164:'60100000111',model:'e.MAS 5',source:'Browser Test',stage:'claimed',notes:'Catatan WhatsApp asal',consent_confirmed:true,assigned_id:user.id,follow_up_at:null,created_at:'2026-10-28T01:00:00Z',updated_at:'2026-10-28T01:00:00Z'},profile:{lead_id:leadId,sales_status:'new',variant:'Premium',colour:'White',lou_received:false,trade_in:false,next_action:'',closure_reason:'',guarantor_required:false,booking_status:'none',booking_amount:null,selling_price:null,deposit:null,loan_amount:null,revision:0},staff:user,files:[],banks:[],checklist:[],notes:[]};
  const {validate}=await import('../supabase/functions/lead-hub-customers/validation.mjs');
- let manualCustomer,createCalls=0;
+ let manualCustomer,createCalls=0,louUploads=0;
  const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1400,height:1000},isMobile:mobile,hasTouch:mobile,acceptDownloads:true});await ctx.addInitScript(()=>localStorage.setItem('faris_lead_hub_session_v2','customer-fixture-session'));
  const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',async route=>{
   const req=route.request(),url=new URL(req.url());if(await uiAsset(route,url))return;
   if(url.hostname==='customers.test'){
-   const f=url.pathname.slice(1);if(/^(staff\.html|staff\.css|staff-gallery\.css|staff-gallery\.js|staff-customers\.css|staff-customers\.js|customer-insights-core\.js|customer-catalogue\.js|customer-workflow\.js|application-form-core\.js|staff-navigation\.js|staff-passcode\.js|telegram-hub\.js|inbox-client\.js|staff-inbox\.js)$/.test(f))return route.fulfill({contentType:f.endsWith('html')?'text/html':f.endsWith('css')?'text/css':'text/javascript',body:fs.readFileSync(path.join(process.cwd(),f))});
+   const f=url.pathname.slice(1);if(/^(staff\.html|staff\.css|staff-gallery\.css|staff-gallery\.js|staff-customers\.css|staff-customers\.js|customer-insights-core\.js|customer-lou\.js|customer-catalogue\.js|customer-workflow\.js|application-form-core\.js|staff-navigation\.js|staff-passcode\.js|telegram-hub\.js|inbox-client\.js|staff-inbox\.js)$/.test(f))return route.fulfill({contentType:f.endsWith('html')?'text/html':f.endsWith('css')?'text/css':'text/javascript',body:fs.readFileSync(path.join(process.cwd(),f))});
   }
+  if(/\/pdf(?:\.worker)?\.min\.js$/.test(url.pathname))return route.fulfill({contentType:'text/javascript',body:fs.readFileSync(require.resolve('pdfjs-dist/build/'+path.basename(url.pathname)))});
+  if(url.pathname.endsWith('/tesseract.min.js'))return route.fulfill({contentType:'text/javascript',body:"window.Tesseract={recognize:async()=>({data:{text:'Tarikh surat: 02 Disember 2026'}})}"});
   if(url.hostname==='files.test')return route.fulfill({contentType:'image/png',headers:{'Access-Control-Allow-Origin':'*'},body:png});
   if(url.hostname.endsWith('.supabase.co')){
    const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'POST'};if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
@@ -39,7 +42,7 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
      try{values=validate(b.action,b.data)}catch(error){return respond(400,{ok:false,error:error.message})}
      if(values.phone_e164==='60120000999')return respond(409,{ok:false,error:'Nombor ini sudah berdaftar. Hubungi admin untuk semak agihan pelanggan.'});
      if(manualCustomer)return respond(200,{ok:true,created:false,lead_id:manualId});
-     manualCustomer={...structuredClone(customer),additional_phones:[],lead:{...customer.lead,...values,id:manualId,stage:'new',consent_confirmed:false,notes:'',follow_up_at:null},
+     manualCustomer={...structuredClone(customer),additional_phones:[],lou_letters:[],lead:{...customer.lead,...values,id:manualId,stage:'new',consent_confirmed:false,notes:'',follow_up_at:null},
       profile:{...customer.profile,lead_id:manualId,sales_status:'new',variant:'',colour:'',lou_received:false,trade_in:false,next_action:'',revision:0},files:[],banks:[],notes:[]};
      return respond(201,{ok:true,created:true,lead_id:manualId});
     }
@@ -59,6 +62,17 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
      events.unshift({key:'phone-'+(++tick),event_type:'phone_numbers_updated',actor_name:user.display_name,actor_code:user.staff_code,created_at:'2026-10-28T01:14:00Z',details:{primary_before:previous,primary_after:primary,additional_after:additional}});
      result={ok:true,customer};
     }
+    else if(b.action==='save_lou'){
+     const d=validate(b.action,b.data),doc=allFiles.find(item=>item.id===d.file_id);
+     const records=customer.lou_letters??=[];
+     const existing=d.id&&records.find(item=>item.id===d.id);
+     if(existing)Object.assign(existing,{issued_on:d.issued_on,issued_time:d.issued_time,bank_name:d.bank_name});
+     else records.push({...d,id:'40000000-0000-4000-8000-'+String(records.length+1).padStart(12,'0'),
+      uploaded_at:doc?.created_at,file_name:doc?.original_name,updated_at:'2026-12-03T04:00:00Z'});
+     records.sort((a,b)=>(a.issued_on||'9999').localeCompare(b.issued_on||'9999'));
+     customer.profile.lou_received=true;
+     result={ok:true};
+    }
     else if(b.action==='get'||b.action==='shared_profile')result={ok:true,customer:b.lead_id===manualId?manualCustomer:customer,account_id:user.id};
     else if(b.action==='timeline')result={ok:true,events,next_offset:null};
     else if(b.action==='unlinked_files')result={ok:true,files:allFiles.filter(f=>!f.customer_id),total:allFiles.filter(f=>!f.customer_id).length,next_offset:null};
@@ -76,7 +90,8 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
    }else if(url.pathname.endsWith('/lead-hub-inbox')){
     if(b.action==='receive'){
      const form=await new Request(req.url(),{method:'POST',headers:{'content-type':req.headers()['content-type']},body:req.postDataBuffer()}).formData();
-     const file={id:uploadId,customer_id:form.get('customer_id'),original_name:'Slip-gaji.png',mime_type:'image/png',byte_size:png.length,party:form.get('party')||'HIRER',category:form.get('category')||'AUTO',created_at:'2026-10-28T01:00:00Z'};
+     const source=form.get('file'),lou=/^LOU /.test(source.name);
+     const file={id:lou?'50000000-0000-4000-8000-'+String(++louUploads).padStart(12,'0'):uploadId,customer_id:form.get('customer_id'),original_name:source.name,mime_type:source.type,byte_size:source.size,party:form.get('party')||'HIRER',category:form.get('category')||'AUTO',created_at:lou?'2026-12-03T04:00:00Z':'2026-10-28T01:00:00Z'};
      allFiles.push(file);result={ok:true,files:[file]};
     }
     else if(b.action==='download')result={ok:true,url:'https://files.test/test.png',file:allFiles.find(f=>f.id===b.id)};
@@ -171,6 +186,40 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  const nav=page.locator(mobile?'#mobileDock':'#workspaceNav');await nav.locator('[data-'+(mobile?'mobile':'workspace')+'-nav="docs"]').click();await page.locator('[data-inbox-id="'+uploadId+'"]').check();await page.locator('#inboxLinkProfile').click();await page.locator('[data-customer-link-target]').waitFor();await page.locator('[data-customer-link-target]').click();await page.locator('[data-customer-preview="'+uploadId+'"]').waitFor();assert.equal(await page.locator('.customer-file').count(),3);
  await page.locator('[data-customer-file="'+fileId+'"]').check();await page.locator('[data-customer-file="'+unlinkedId+'"]').check();await page.locator('#customerOpenCompiler').click();await page.waitForURL(url=>url.searchParams.get('origin')==='staff'&&url.searchParams.get('tool')==='COMPILER'&&url.searchParams.get('customer')===leadId&&url.searchParams.get('inbox')==='1');const handoff=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('faris_inbox_compiler_v1')));assert.deepEqual(handoff.ids,[fileId,unlinkedId]);assert.equal(handoff.account_id,user.id);
  await page.goto('https://customers.test/staff.html?customer='+leadId+'&customer_tab=documents#customers');await page.locator('#customerFiles .customer-file').first().waitFor();assert.equal(await page.locator('[data-customer-panel="documents"]').isVisible(),true);await page.locator('[data-customer-tab="summary"]').click();await page.locator('#cpName').waitFor();assert.equal(new URL(page.url()).searchParams.has('customer'),false);revoked=true;await page.locator('#customersRefresh').click();await page.waitForFunction(()=>document.getElementById('customerDetail').classList.contains('hide')&&document.getElementById('cpName').value==='');revoked=false;await page.locator('#customersRefresh').click();await page.locator('#customersList .customer-name-open').click();await page.locator('#cpName').waitFor();
+
+ const louDialog=page.locator('#customerLouDialog');
+ const addLou=page.locator('[data-customer-panel="summary"] [data-lou-open]');
+ const louPdf=await PDFDocument.create();
+ louPdf.addPage().drawText('LETTER OF UNDERTAKING\nIssue date: 30 November 2026 3:42 PM\nExpiry date: 31 December 2026',{x:48,y:720,size:14,lineHeight:26});
+ await addLou.click();
+ await page.locator('#customerLouFile').setInputFiles({name:'LOU Bank A.pdf',mimeType:'application/pdf',buffer:Buffer.from(await louPdf.save())});
+ await louDialog.getByText(/Tarikh terbit dikesan/).waitFor();
+ assert.equal(await page.locator('#customerLouDate').inputValue(),'2026-11-30');
+ assert.equal(await page.locator('#customerLouTime').inputValue(),'15:42');
+ await page.locator('#customerLouBank').fill('Bank A');
+ await page.locator('#customerLouSave').click();
+ await louDialog.waitFor({state:'hidden'});
+ await addLou.click();
+ await page.locator('#customerLouFile').setInputFiles({name:'LOU Bank B.png',mimeType:'image/png',buffer:png});
+ await louDialog.getByText(/Tarikh terbit dikesan/).waitFor();
+ assert.equal(await page.locator('#customerLouDate').inputValue(),'2026-12-02');
+ assert.equal(await page.locator('#customerLouTime').inputValue(),'');
+ await page.locator('#customerLouBank').fill('Bank B');
+ await page.locator('#customerLouSave').click();
+ await louDialog.waitFor({state:'hidden'});
+ assert.equal(louUploads,2);
+ assert.equal(await page.locator('#customerLouList [data-lou-edit]').count(),2);
+ assert.match(await page.locator('#customerLouSummary').innerText(),/Dikira sekali.*30 Nov 2026.*15:42/);
+ assert.match(await page.locator('#customerLouList').innerText(),/Masa tidak dinyatakan/);
+ await page.locator('#customerLouList [data-lou-edit]').nth(1).click();
+ await page.locator('#customerLouDate').fill('2026-12-01');
+ await page.locator('#customerLouSave').click();
+ await louDialog.waitFor({state:'hidden'});
+ assert.equal(louUploads,2,'editing the LOU date reuses the existing document');
+ assert.match(await page.locator('#customerLouList').innerText(),/1 Dis 2026.*Masa tidak dinyatakan/);
+ assert.match(await page.locator('#customerTimelineLou').innerText(),/LOU diterbitkan.*30 Nov 2026/);
+ const louTimeline=await page.locator('#customerTimelineDateList').textContent();
+ assert.match(louTimeline,/LOU diterbitkan · Bank A.*30 Nov 2026.*LOU dimuat naik · Bank A.*3 Dis 2026/s);
 
  const form=page.locator('#customerCreateForm'),save=page.locator('#customerCreateSave');
  await page.locator('#customerCreateOpen').click();

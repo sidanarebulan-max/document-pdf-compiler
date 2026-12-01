@@ -102,6 +102,8 @@ async function handler(req:Request){
  }
  if(!isId(b.operation_id))return json(req,{ok:false,error:"Operasi tidak sah. Refresh dan cuba lagi."},400);
  let values;try{values=validate(b.action,b.data)}catch(e){return json(req,{ok:false,error:e.message},400)}
- const {data,error}=await db.rpc("lead_hub_customer_write",{_actor:a.id,_lead:b.lead_id,_action:b.action,_data:values,_operation:b.operation_id});if(error)throw error;return json(req,{ok:true,...data});
+ const rpcArgs={_actor:a.id,_lead:b.lead_id,_data:values,_operation:b.operation_id};
+ const {data,error}=b.action==='save_lou'?await db.rpc("lead_hub_customer_save_lou",rpcArgs):
+  await db.rpc("lead_hub_customer_write",{...rpcArgs,_action:b.action});if(error)throw error;return json(req,{ok:true,...data});
 }
 Deno.serve(async req=>{try{return await handler(req)}catch(e){console.error("lead-hub-customers request failed",e?.code||e?.name||"Error");const code=e?.message==="PROFILE_CONFLICT"?"PROFILE_CONFLICT":e?.code;return json(req,{ok:false,error:code==="42501"?"Profil atau fail ini bukan di bawah akses anda. Refresh senarai.":code==="PROFILE_CONFLICT"?"Profil telah berubah. Refresh profil sebelum menyimpan semula.":"Urusan customer tidak berjaya. Semak maklumat, refresh dan cuba lagi."},code==="42501"?403:code==="PROFILE_CONFLICT"?409:400)}});

@@ -18,12 +18,13 @@ export function dashboardFilters(b,statuses,isId){
 }
 
 export function trackingFilters(b, statuses, bankStatuses, isId){
- const filters=dashboardFilters(b,statuses,isId);
+ const undated=b.bucket==='lou_undated';
+ const filters=dashboardFilters(undated?{...b,bucket:''}:b,statuses,isId);
  const basis=b.basis||'received',follow=b.follow||'',bankStatus=b.bank_status||'';
- if(!['received','created','updated','delivered'].includes(basis)||
+ if(!['activity','received','created','updated','delivered'].includes(basis)||
     !['','today','overdue','no_action','missing_vehicle','mine'].includes(follow)||
     (bankStatus&&!Object.hasOwn(bankStatuses,bankStatus)&&bankStatus!=='not_submitted'))throw Error('Tapisan tracking tidak sah.');
  const dates=insightsFilters({from:b.bank_from,to:b.bank_to},statuses,isId);
- return {...filters,_basis:basis,_follow:follow,_bank_status:bankStatus,_bank:String(b.bank||'').trim().toLowerCase().slice(0,100),
+ return {...filters,...(undated?{_bucket:'lou_undated'}:{}),_basis:basis,_follow:follow,_bank_status:bankStatus,_bank:String(b.bank||'').trim().toLowerCase().slice(0,100),
   _bank_from:bankStatus==='not_submitted'?null:dates._from,_bank_to:bankStatus==='not_submitted'?null:dates._to};
 }

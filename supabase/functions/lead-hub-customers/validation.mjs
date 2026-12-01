@@ -39,6 +39,13 @@ export function validate(action,d={}){
   if(additional.length>5||previousAdditional.length>5)throw Error('Masukkan maksimum lima nombor tambahan.');
   return {_primary:primary,_additional:additional.sort(),_previous_primary:previousPrimary,_previous_additional:previousAdditional,_consent:d.consent};
  }
+ if(action==='save_lou'){
+  if((d.id&&!isId(d.id))||(d.file_id&&!isId(d.file_id))||(d.id&&d.file_id))throw Error('Rekod LOU tidak sah.');
+  const issuedOn=date(d.issued_on),issuedTime=time(d.issued_time);
+  if((issuedOn&&(issuedOn<'2000-01-01'||issuedOn>'2100-12-31'))||(issuedTime&&!issuedOn))throw Error('Semak tarikh dan masa LOU diterbitkan.');
+  return {id:d.id||null,file_id:d.file_id||null,bank_name:text(d.bank_name,100,'Nama bank'),issued_on:issuedOn,issued_time:issuedTime,
+   expected_updated_at:d.id?stamp(d.expected_updated_at):null};
+ }
  if(action==='save_profile'){
   if(!Object.hasOwn(STATUSES,d.sales_status)||!['none','pending','paid','refunded'].includes(d.booking_status))throw Error('Status tidak sah.');
   if(!Number.isInteger(d.expected_revision)||d.expected_revision<0||!Number.isFinite(Date.parse(d.expected_lead_updated_at)))throw Error('Refresh profil sebelum menyimpan.');
