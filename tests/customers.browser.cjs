@@ -20,7 +20,7 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
    const f=url.pathname.slice(1);if(/^(staff\.html|staff\.css|staff-gallery\.css|staff-gallery\.js|staff-customers\.css|staff-customers\.js|customer-insights-core\.js|customer-lou\.js|customer-catalogue\.js|customer-workflow\.js|application-form-core\.js|staff-navigation\.js|staff-passcode\.js|telegram-hub\.js|inbox-client\.js|staff-inbox\.js)$/.test(f))return route.fulfill({contentType:f.endsWith('html')?'text/html':f.endsWith('css')?'text/css':'text/javascript',body:fs.readFileSync(path.join(process.cwd(),f))});
   }
   if(/\/pdf(?:\.worker)?\.min\.js$/.test(url.pathname))return route.fulfill({contentType:'text/javascript',body:fs.readFileSync(require.resolve('pdfjs-dist/build/'+path.basename(url.pathname)))});
-  if(url.pathname.endsWith('/tesseract.min.js'))return route.fulfill({contentType:'text/javascript',body:"window.Tesseract={recognize:async()=>({data:{text:'Tarikh surat: 02 Disember 2026'}})}"});
+  if(url.pathname.endsWith('/tesseract.min.js'))return route.fulfill({contentType:'text/javascript',body:"window.Tesseract={createWorker:async()=>{let mode;return {setParameters:async p=>{mode=p.tessedit_pageseg_mode},recognize:async()=>({data:{text:mode==='3'?'Logo tanpa tarikh':'Tarikh surat: 02Dis-2026'}}),terminate:async()=>{}}}}"});
   if(url.hostname==='files.test')return route.fulfill({contentType:'image/png',headers:{'Access-Control-Allow-Origin':'*'},body:png});
   if(url.hostname.endsWith('.supabase.co')){
    const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,content-type','Access-Control-Allow-Methods':'POST'};if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
@@ -225,16 +225,30 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  await page.locator('[data-customer-file="'+fileId+'"]').check();await page.locator('[data-customer-file="'+unlinkedId+'"]').check();await page.locator('#customerOpenCompiler').click();await page.waitForURL(url=>url.searchParams.get('origin')==='staff'&&url.searchParams.get('tool')==='COMPILER'&&url.searchParams.get('customer')===leadId&&url.searchParams.get('inbox')==='1');const handoff=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('faris_inbox_compiler_v1')));assert.deepEqual(handoff.ids,[fileId,unlinkedId]);assert.equal(handoff.account_id,user.id);
  await page.goto('https://customers.test/staff.html?customer='+leadId+'&customer_tab=documents#customers');await page.locator('#customerFiles .customer-file').first().waitFor();assert.equal(await page.locator('[data-customer-panel="documents"]').isVisible(),true);await page.locator('[data-customer-tab="summary"]').click();await page.locator('#cpName').waitFor();assert.equal(new URL(page.url()).searchParams.has('customer'),false);revoked=true;await page.locator('#customersRefresh').click();await page.waitForFunction(()=>document.getElementById('customerDetail').classList.contains('hide')&&document.getElementById('cpName').value==='');revoked=false;await page.locator('#customersRefresh').click();await page.locator('#customersList .customer-name-open').click();await page.locator('#cpName').waitFor();
 
+ await page.clock.setFixedTime(new Date('2026-12-03T04:00:00Z'));
  const louDialog=page.locator('#customerLouDialog');
+ const louPreview=page.locator('#customerLouPreviewBody');
+ const louPreviewStatus=page.locator('#customerLouPreviewStatus');
  const addLou=page.locator('[data-customer-panel="summary"] [data-lou-open]');
  const louPdf=await PDFDocument.create();
  louPdf.addPage().drawText('LETTER OF UNDERTAKING\nIssue date: 30 November 2026 3:42 PM\nExpiry date: 31 December 2026',{x:48,y:720,size:14,lineHeight:26});
+ louPdf.addPage().drawText('Second page',{x:48,y:720});
  await addLou.click();
  await page.locator('#customerLouSwitchSource').click();
  await page.locator('#customerLouFile').setInputFiles({name:'LOU Bank A.pdf',mimeType:'application/pdf',buffer:Buffer.from(await louPdf.save())});
  await louDialog.getByText(/Tarikh terbit dikesan/).waitFor();
  assert.equal(await page.locator('#customerLouDate').inputValue(),'2026-11-30');
  assert.equal(await page.locator('#customerLouTime').inputValue(),'15:42');
+ await louPreview.locator('canvas[aria-label="Pratonton halaman 1"]').waitFor();
+ assert.match(await louPreviewStatus.innerText(),/belum dimuat naik.*LOU Bank A.pdf/);
+ await page.getByRole('button',{name:'Halaman seterusnya'}).click();
+ await louPreview.locator('canvas[aria-label="Pratonton halaman 2"]').waitFor();
+ await page.getByRole('button',{name:'Halaman sebelumnya'}).click();
+ await louPreview.locator('canvas[aria-label="Pratonton halaman 1"]').waitFor();
+ await page.getByRole('button',{name:'Besarkan pratonton'}).click();
+ assert.equal(await louPreview.locator('canvas').evaluate(canvas=>canvas.style.width),'125%');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+
  await page.locator('#customerLouBank').fill('Bank A');
  await page.locator('#customerLouSave').click();
  await louDialog.waitFor({state:'hidden'});
@@ -252,6 +266,8 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  assert.match(await page.locator('#customerLouSummary').innerText(),/Dikira sekali.*30 Nov 2026.*15:42/);
  assert.match(await page.locator('#customerLouList').innerText(),/Masa tidak dinyatakan/);
  await page.locator('#customerLouList [data-lou-edit]').nth(1).click();
+ await louPreview.locator('img').waitFor();
+ assert.match(await louPreviewStatus.innerText(),/Sudah dimuat naik.*LOU Bank B.png/);
  await page.locator('#customerLouDate').fill('2026-12-01');
  await page.locator('#customerLouSave').click();
  await louDialog.waitFor({state:'hidden'});
@@ -277,7 +293,10 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
   await page.locator('#customerLouRetryRead').click();
  }
  await louDialog.getByText(/Tarikh terbit dikesan/).waitFor();
+ await louPreview.locator('img').waitFor();
  assert.equal(louReads,mobile?2:1,'the saved document is read once apart from explicit retries');
+ assert.match(await louPreviewStatus.innerText(),/Sudah dimuat naik.*Existing LOU.png/);
+ assert.equal(await page.locator('#customerLouPreviewDownload').getAttribute('download'),'Existing LOU.png');
  assert.equal(await page.locator('#customerLouDate').inputValue(),'2026-12-02');
  await page.locator('#customerLouSave').click();
  await louDialog.waitFor({state:'hidden'});
@@ -303,7 +322,8 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  await addLou.click();
  assert.equal(await page.locator('#customerLouDate').inputValue(),'2026-12-02');
  assert.equal(await page.locator('#customerLouExisting').inputValue(),legacyId);
- assert.equal(louReads,scansBeforeDialog);
+ await louPreview.locator('img').waitFor();
+ assert.equal(louReads,scansBeforeDialog+1,'the recorded estimate still loads its source document for preview');
  await page.locator('#customerLouSave').click();
  await louDialog.waitFor({state:'hidden'});
  await page.locator('#customerBack').click();
@@ -350,6 +370,24 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  await louList.getByText('Tiada Status',{exact:true}).waitFor();
  await page.locator('#customerLouRegistryBack').click();
  await page.locator('#customersDirectory').waitFor();
+
+ if(role==='admin'&&!mobile){
+  await page.locator('#customersBucket').selectOption('');
+  await page.locator('#customersList .customer-name-open').click();
+  await addLou.click();
+  await page.locator('#customerLouSwitchSource').click();
+  const mixed=await PDFDocument.create();
+  mixed.addPage().drawText('Header from bank and customer details, without a selectable issue date',{x:48,y:720});
+  await page.locator('#customerLouFile').setInputFiles({name:'LOU mixed scan.pdf',mimeType:'application/pdf',buffer:Buffer.from(await mixed.save())});
+  await louDialog.getByText(/Tarikh terbit dikesan/).waitFor();
+  assert.equal(await page.locator('#customerLouDate').inputValue(),'2026-12-02');
+  await page.locator('#customerLouFile').setInputFiles({name:'LOU text.txt',mimeType:'text/plain',buffer:Buffer.from('Tarikh surat: 28 Oktober 2026')});
+  await louPreview.getByText('Tarikh surat: 28 Oktober 2026',{exact:true}).waitFor();
+  await louDialog.getByText(/Tarikh terbit dikesan/).waitFor();
+  assert.equal(await page.locator('#customerLouDate').inputValue(),'2026-10-28');
+  await page.locator('#customerLouClose').click();
+  await page.locator('#customerBack').click();
+ }
 
  const form=page.locator('#customerCreateForm'),save=page.locator('#customerCreateSave');
  await page.locator('#customerCreateOpen').click();

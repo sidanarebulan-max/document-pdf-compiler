@@ -524,30 +524,42 @@ function bindCustomerPhones(){
 let louRead=null;
 function louDocuments(profile){
  const used=new Set((profile.lou_letters||[]).map(letter=>letter.file_id));
- return profile.files.filter(item=>!used.has(item.id)&&/\.(pdf|jpe?g|png|webp)$/i.test(item.original_name));
+ return profile.files.filter(item=>!used.has(item.id)&&window.FARIS_CUSTOMER_LOU.supports(item));
 }
 function likelyLouDocuments(choices){
  return choices.filter(item=>/(^|[^a-z])l[ ._-]*o[ ._-]*u([^a-z]|$)|letter[ _-]+of[ _-]+undertaking|surat[ _-]+aku[ _-]*janji/i.test(item.original_name));
 }
-function readLouDocument(loadFile){
+function readLouDocument(loadFile,deep=false){
+ const controller=new AbortController();
  let timer;
  const reading=(async()=>{
   const file=await loadFile();
   if(file.size>20*1048576)throw Error('Fail melebihi 20 MB.');
-  return window.FARIS_CUSTOMER_LOU.detect(file);
+  return window.FARIS_CUSTOMER_LOU.detect(file,{latest:insightCore.localDate(),signal:controller.signal,deep});
  })();
  return Promise.race([reading,new Promise((_,reject)=>{
-  timer=setTimeout(()=>reject(Error('Bacaan mengambil masa terlalu lama.')),45000);
+  timer=setTimeout(()=>{const error=Error('Bacaan mengambil masa terlalu lama.');controller.abort(error);reject(error);},deep?55000:45000);
  })]).finally(()=>clearTimeout(timer));
 }
-function readSavedLou(id,retry=false){
- if(retry||louRead?.epoch!==epoch||louRead.lead!==customer.lead.id||louRead.file!==id){
-  const result=readLouDocument(async()=>(await window.FARIS_INBOX_CLIENT.file(id)).file);
-  louRead={epoch,lead:customer.lead.id,file:id,result};
-  // The same in-flight request can be used when the confirmation dialog opens.
-  void result.catch(()=>{});
+function savedLouFile(id,retry=false){
+ const same=louRead?.epoch===epoch&&louRead.lead===customer.lead.id&&louRead.id===id;
+ if(!same||retry&&louRead.failedDownload){
+  const entry={epoch,lead:customer.lead.id,id,failedDownload:false};
+  entry.file=window.FARIS_INBOX_CLIENT.file(id).then(data=>data.file);
+  void entry.file.catch(()=>{entry.failedDownload=true;});
+  louRead=entry;
  }
- return louRead.result;
+ if(retry)louRead.result=null;
+ return louRead;
+}
+function readSavedLou(id,retry=false){
+ const entry=savedLouFile(id,retry);
+ if(!entry.result){
+  entry.result=readLouDocument(()=>entry.file,retry);
+  // The profile and modal share the same authorized download and OCR run.
+  void entry.result.catch(()=>{});
+ }
+ return entry;
 }
 async function scanAllLou(){
  if(!user)return;
@@ -599,10 +611,76 @@ function renderLouLetters(){
   '</div><div class="customer-row-actions">'+(letter.file_id?'<button type="button" class="secondary" data-lou-preview="'+esc(letter.file_id)+'">Pratonton surat</button>':'')+
   '<button type="button" class="secondary" data-lou-edit="'+esc(letter.id)+'">Edit tarikh / bank</button></div></article>').join('');
 }
+function bindLouPreview(){
+ const status=$('customerLouPreviewStatus'),body=$('customerLouPreviewBody'),tools=$('customerLouPreviewTools');
+ const download=$('customerLouPreviewDownload'),previous=$('customerLouPreviewPrev'),next=$('customerLouPreviewNext');
+ const pageLabel=$('customerLouPreviewPage'),larger=$('customerLouPreviewLarger'),smaller=$('customerLouPreviewSmaller');
+ let version=0,rendered=0,page=1,zoom=1,source,filePromise,name='',label='',originalUrl='',imageUrl='';
+ const report=detail=>{status.textContent=[label,name,detail].filter(Boolean).join(' · ')};
+ function release(){
+  version++;rendered++;page=1;zoom=1;
+  if(source?.close)void source.close().catch(()=>{});
+  source=null;filePromise=null;name=label='';
+  for(const url of [originalUrl,imageUrl])if(url)URL.revokeObjectURL(url);
+  originalUrl=imageUrl='';download.hidden=true;download.removeAttribute('href');download.removeAttribute('download');
+  body.replaceChildren();body.hidden=true;tools.hidden=true;
+  status.textContent='Belum ada fail dipilih.';
+ }
+ function applyZoom(){
+  const element=body.firstElementChild;
+  if(element)element.style.width=(zoom*100)+'%';
+  smaller.disabled=zoom<=1;larger.disabled=zoom>=2.5;
+ }
+ async function render(){
+  const seq=version,frame=++rendered;
+  if(!source||source.kind==='unsupported')return;
+  const pdf=source.kind==='pdf',text=source.kind==='text';
+  tools.hidden=text;previous.hidden=next.hidden=pageLabel.hidden=!pdf;
+  if(pdf){pageLabel.textContent='Halaman '+page+' / '+source.pages;previous.disabled=page<=1;next.disabled=page>=source.pages;}
+  body.hidden=false;
+  if(text){const content=document.createElement('pre');content.textContent=source.text;body.replaceChildren(content);return;}
+  if(!pdf){
+   const img=document.createElement('img');img.alt='Pratonton '+name;
+   if(!imageUrl)imageUrl=URL.createObjectURL(source.blob);
+   img.addEventListener('error',()=>{if(seq===version){body.hidden=true;tools.hidden=true;report('Pratonton tidak dapat dibuka.');}},{once:true});
+   img.src=imageUrl;body.replaceChildren(img);applyZoom();return;
+  }
+  const canvas=document.createElement('canvas');canvas.setAttribute('aria-label','Pratonton halaman '+page);
+  try{
+   await source.render(page,canvas);
+   if(seq!==version||frame!==rendered)return;
+   body.replaceChildren(canvas);body.scrollTop=0;applyZoom();report();
+  }catch{if(seq===version&&frame===rendered){body.replaceChildren();report('Halaman ini tidak dapat dipratonton.');}}
+ }
+ async function show(file,saved){
+  if(file&&file===filePromise)return;
+  release();
+  if(!file)return;
+  const seq=version;filePromise=file;
+  label=saved?'Sudah dimuat naik':'Fail dipilih, belum dimuat naik';report('Memuatkan pratonton…');
+  try{
+   const documentFile=await file;
+   if(seq!==version)return;
+   name=documentFile.name;report('Memuatkan pratonton…');
+   originalUrl=URL.createObjectURL(documentFile);download.href=originalUrl;download.download=name;download.hidden=false;
+   const prepared=await window.FARIS_CUSTOMER_LOU.preview(documentFile);
+   if(seq!==version){if(prepared.close)void prepared.close().catch(()=>{});return;}
+   source=prepared;
+   report(source.kind==='unsupported'?'Pratonton tidak disokong untuk format ini.':source.kind==='text'?'Pratonton teks':'');
+   await render();
+  }catch{if(seq===version){filePromise=null;report('Pratonton tidak dapat dibuka.');}}
+ }
+ previous.addEventListener('click',()=>{if(source?.kind==='pdf'&&page>1){page--;void render();}});
+ next.addEventListener('click',()=>{if(source?.kind==='pdf'&&page<source.pages){page++;void render();}});
+ smaller.addEventListener('click',()=>{zoom=Math.max(1,zoom-.25);applyZoom();});
+ larger.addEventListener('click',()=>{zoom=Math.min(2.5,zoom+.25);applyZoom();});
+ return {show,clear:release,markStored(){label='Sudah dimuat naik';report();}};
+}
+
 function bindCustomerLou(){
  const dialog=$('customerLouDialog'),form=$('customerLouForm'),file=$('customerLouFile'),existing=$('customerLouExisting');
  const date=$('customerLouDate'),time=$('customerLouTime'),bank=$('customerLouBank'),save=$('customerLouSave');
- const switchSource=$('customerLouSwitchSource'),retryRead=$('customerLouRetryRead');
+ const switchSource=$('customerLouSwitchSource'),retryRead=$('customerLouRetryRead'),letterPreview=bindLouPreview();
  let selection,version=0,fieldChanges=0;
  const feedback=(message,error=false)=>{const node=$('customerLouFeedback');node.textContent=message;node.classList.toggle('error',error)};
  function showUpload(show){
@@ -624,41 +702,41 @@ function bindCustomerLou(){
   const names=[...new Set([...(customer.banks||[]).map(item=>item.bank_name),...catalogue.banks.map(([name])=>name)])];
   $('customerLouBankChoices').replaceChildren(...names.map(name=>new Option(name,name)));
   $('customerLouFileOptions').hidden=!!letter;
-  const savedSource=$('customerLouSavedSource');
-  savedSource.hidden=!letter?.file_id;
-  savedSource.textContent=letter?.file_id?'Surat dalam profil · '+(letter.file_name||'LOU'):'';
   const needsDate=(customer.profile.lou_received||likely.length>0||estimate)&&!(customer.lou_letters||[]).some(row=>row.issued_on);
   $('customerLouDialogTitle').textContent=approve?'Sahkan tarikh LOU':letter?'Edit LOU':needsDate?'Sahkan tarikh LOU':'Tambah LOU';
   date.required=approve;save.textContent=approve?'Sahkan LOU':'Simpan LOU';
   date.value=letter?.issued_on||'';time.value=letter?.issued_time?.slice(0,5)||'';bank.value=letter?.bank_name||'';
-  retryRead.hidden=!letter?.file_id;save.disabled=false;feedback('');dialog.showModal();
+  retryRead.hidden=true;save.disabled=false;feedback('');dialog.showModal();
   if(estimate&&needsDate){
    if(!letter)existing.value=estimate.file_id;
    date.value=estimate.issued_on;time.value=estimate.issued_time?.slice(0,5)||'';
-   retryRead.hidden=false;
+   readExisting({scan:false});
    feedback('Tarikh anggaran diambil daripada surat dalam profil. Semak tarikh sebelum simpan.');
-  }else if(letter?.file_id&&!letter.issued_on)readExisting();
-  else if(!letter&&needsDate&&likely.length===1){
+  }else if(letter?.file_id)readExisting({scan:!letter.issued_on});
+  else if(!letter&&likely.length===1){
    existing.value=likely[0].id;
    readExisting();
   }
  }
- async function readFile(source,saved){
+ async function readFile(entry,{saved=false,retry=false,scan=true}={}){
   if(!selection)return;
   const seq=++version,changes=fieldChanges;
-  selection.linkedFile=null;
-  if(!selection.letter){date.value='';time.value='';}
-  save.disabled=!!source;retryRead.hidden=true;
-  if(!source){feedback('');return;}
+  if(!retry)selection.linkedFile=null;
+  void letterPreview.show(entry?.file,saved);
+  if(scan&&!selection.letter&&!retry){date.value='';time.value='';}
+  save.disabled=!!entry&&scan;retryRead.hidden=!entry;
+  if(!entry){feedback('');return;}
+  if(!scan)return;
+  retryRead.disabled=true;
   feedback(saved?'Membaca tarikh terbit daripada surat dalam profil…':'Membaca tarikh terbit daripada fail baharu…');
   try{
-   const detected=await source();
+   const detected=await entry.result;
    if(seq!==version||!dialog.open)return;
    if(changes===fieldChanges&&detected.date){date.value=detected.date;time.value=detected.time;}
-   feedback(detected.ambiguous?'Ada beberapa tarikh atau masa pada surat. Semak dan isi nilai terbit yang betul.':detected.date?
-    'Tarikh terbit dikesan. Semak pada surat sebelum simpan.':'Tarikh terbit belum dikesan. Semak surat dan isi jika ada.');
-  }catch(error){if(seq===version&&dialog.open){feedback(error.message+' Cuba baca semula atau isi tarikh pada surat.',true);retryRead.hidden=false;}}
-  finally{if(seq===version&&dialog.open)save.disabled=false;}
+   feedback(detected.ambiguous?'Tarikh atau masa perlu disemak pada surat.':detected.date?
+    'Tarikh terbit dikesan. Semak pada surat sebelum simpan.':'Tarikh terbit belum dikesan. Semak pratonton atau cuba baca semula.');
+  }catch(error){if(seq===version&&dialog.open)feedback(error.message+' Cuba baca semula atau isi tarikh pada surat.',true);}
+  finally{if(seq===version&&dialog.open){save.disabled=false;retryRead.disabled=false;}}
  }
  document.querySelectorAll('[data-lou-open]').forEach(button=>button.addEventListener('click',()=>openLou()));
  $('customerLouList').addEventListener('click',e=>{
@@ -666,11 +744,19 @@ function bindCustomerLou(){
   if(edit){const letter=customer?.lou_letters?.find(row=>row.id===edit.dataset.louEdit);if(letter)openLou(letter);}
   if(view&&!busy)preview(view.dataset.louPreview);
  });
- function readUpload(){existing.value='';const picked=file.files[0];void readFile(picked?()=>readLouDocument(()=>picked):null);}
- file.addEventListener('change',readUpload);
- function readExisting(retry=false){
+ function readUpload(retry=false){
+  existing.value='';
+  const picked=file.files[0];
+  if(!selection)return;
+  if(!retry||!selection.localFile)selection.localFile=picked?Promise.resolve(picked):null;
+  const local=selection?.localFile;
+  void readFile(local?{file:local,result:readLouDocument(()=>local,retry)}:null,{retry});
+ }
+ file.addEventListener('change',()=>readUpload());
+ function readExisting({retry=false,scan=true}={}){
   file.value='';const id=selection?.letter?.file_id||existing.value;
-  void readFile(id?()=>readSavedLou(id,retry):null,true);
+  const entry=id?(scan?readSavedLou(id,retry):savedLouFile(id)):null;
+  void readFile(entry,{saved:true,retry,scan});
  }
  existing.addEventListener('change',()=>readExisting());
  switchSource.addEventListener('click',()=>{
@@ -678,11 +764,11 @@ function bindCustomerLou(){
   showUpload(upload);
   if(upload)readUpload();else readExisting();
  });
- retryRead.addEventListener('click',()=>{if(file.files.length)readUpload();else readExisting(true);});
+ retryRead.addEventListener('click',()=>{if(file.files.length)readUpload(true);else readExisting({retry:true});});
  for(const field of [date,time])field.addEventListener('input',()=>{fieldChanges++;save.disabled=false;});
  $('customerLouClose').addEventListener('click',()=>{if(!busy)dialog.close()});
  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
- dialog.addEventListener('close',()=>{version++;selection=null;form.reset();feedback('')});
+ dialog.addEventListener('close',()=>{version++;selection=null;letterPreview.clear();form.reset();feedback('');retryRead.disabled=false;});
  form.addEventListener('submit',async e=>{
   e.preventDefault();
   if(!user||busy||!dialog.open||!selection||selection.lead!==customer?.lead.id)return;
@@ -702,7 +788,7 @@ function bindCustomerLou(){
     const result=await window.FARIS_INBOX_CLIENT.upload(picked,{customer_id:draft.lead,account_id:user.id,party:'HIRER',category:'OTHER'});
     const stored=result.files?.[0];
     if(!stored||stored.customer_id!==draft.lead)throw Error('Surat belum dipautkan kepada profil pelanggan.');
-    draft.linkedFile=stored.id;
+    draft.linkedFile=stored.id;letterPreview.markStored();
    }
    if(gen!==epoch||customer?.lead.id!==draft.lead)return;
    if(draft.linkedFile)data.file_id=draft.linkedFile;

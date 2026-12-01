@@ -12,9 +12,18 @@ test('Reads labelled issue dates and Malaysia times while rejecting upload and e
   ['Date issued: 30/11/2026\nDate received: 01/12/2026','2026-11-30',''],
   ['Upload date: 01/12/2026 9:10 AM\nPrinted date: 01/12/2026','',''],
   ['Tarikh terbit: 29/02/2026','',''],
-  ['Date: 2026-12-01\nTime printed: 09:30','2026-12-01','']
+  ['Date: 2026-12-01\nTime printed: 09:30','2026-12-01',''],
+  ['Date; 28OCT-2026   Expiry date: 28-OCT-2028','2026-10-28',''],
+  ['Tarikh surat: 28-10-26 3:42:09 PM','2026-10-28','15:42'],
+  ['Our Ref: QA/120/2026   Date: 28-10-2026','2026-10-28',''],
+  ['Reference: QA/120/2026 | Date: 28-10-2026','2026-10-28',''],
+  ['Date: 28 October 2026 09:30 MYT Valid until: 28 October 2028 11:00','2026-10-28','09:30'],
+  ['Tarikh terbit\n28 Oktober 2026\nMasa: 12:05 tengah hari','2026-10-28','12:05'],
+  ['Date: Birth 28/10/2006','', ''],
+  ['Date received: 30/10/2026   Expiry date: 28/10/2028','','']
  ];
  for(const [text,date,time] of checks)assert.deepEqual(readIssued(text),{date,time,ambiguous:false},text);
+ assert.deepEqual(readIssued('Date: 28/10/2028',{latest:'2026-12-01'}),{date:'',time:'',ambiguous:true});
  assert.deepEqual(readIssued('Issued on 30/11/2026\nIssued on 01/12/2026'),{date:'',time:'',ambiguous:true});
  assert.deepEqual(readIssued('Issue date: 30/11/2026 10:30 or 11:30'),{date:'2026-11-30',time:'',ambiguous:true});
 });

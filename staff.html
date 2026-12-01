@@ -13,7 +13,7 @@
  <link rel="stylesheet" href="/staff.css?v=customers-v39-20261028">
  <link rel="stylesheet" href="/staff-gallery.css?v=gallery-catalogue-20261111">
  <link rel="stylesheet" href="/customer-workflow.css?v=1">
- <link rel="stylesheet" href="/staff-customers.css?v=lou-registry-20261201">
+ <link rel="stylesheet" href="/staff-customers.css?v=lou-preview-20261201">
  <style>
   .credential{border:1px solid #405e98;background:linear-gradient(135deg,#101d38,#1d3156);border-radius:14px;padding:16px;margin-top:10px}
   .credential strong{display:block;color:#96baff;font-size:10px;letter-spacing:1.5px}
@@ -733,21 +733,38 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
 <dialog id="customerLouDialog" class="customer-dialog customer-case-dialog" aria-labelledby="customerLouDialogTitle">
  <div class="customer-dialog-head"><h3 id="customerLouDialogTitle">Tambah LOU</h3><button type="button" class="secondary" id="customerLouClose">Tutup</button></div>
  <form id="customerLouForm">
-  <div id="customerLouFileOptions">
-   <label id="customerLouExistingLabel" hidden>Surat dalam profil <select id="customerLouExisting"><option value="">Pilih surat LOU</option></select></label>
-   <label id="customerLouUploadLabel">Fail LOU (PDF atau gambar) <input id="customerLouFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp"></label>
-   <button type="button" class="secondary mini" id="customerLouSwitchSource" hidden>Muat naik surat baharu</button>
+  <div class="lou-form-source">
+   <div id="customerLouFileOptions">
+    <label id="customerLouExistingLabel" hidden>Surat dalam profil <select id="customerLouExisting"><option value="">Pilih surat LOU</option></select></label>
+    <label id="customerLouUploadLabel">Pilih fail LOU <input id="customerLouFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.docx,.xlsx,.xls,.txt"></label>
+    <button type="button" class="secondary mini" id="customerLouSwitchSource" hidden>Muat naik surat baharu</button>
+   </div>
   </div>
-  <p id="customerLouSavedSource" class="muted small" hidden></p>
-  <label>Nama bank (pilihan)<input id="customerLouBank" maxlength="100" list="customerLouBankChoices" autocomplete="off"></label><datalist id="customerLouBankChoices"></datalist>
-  <div class="customer-form-grid">
-   <label>Tarikh diterbitkan<input id="customerLouDate" type="date" min="2000-01-01" max="2100-12-31"></label>
-   <label>Masa diterbitkan (MYT)<input id="customerLouTime" type="time"></label>
+  <section class="lou-file-preview" aria-labelledby="customerLouPreviewTitle">
+   <div class="lou-preview-head">
+    <div><h4 id="customerLouPreviewTitle">Pratonton surat LOU</h4><p class="small muted" id="customerLouPreviewStatus" role="status">Belum ada fail dipilih.</p></div>
+    <a class="secondary mini" id="customerLouPreviewDownload" hidden>Muat turun asal</a>
+   </div>
+   <div class="lou-preview-tools" aria-label="Kawalan pratonton" id="customerLouPreviewTools" hidden>
+    <button type="button" class="secondary mini" id="customerLouPreviewPrev" aria-label="Halaman sebelumnya" hidden>←</button>
+    <span id="customerLouPreviewPage" class="small muted" aria-live="polite" hidden></span>
+    <button type="button" class="secondary mini" id="customerLouPreviewNext" aria-label="Halaman seterusnya" hidden>→</button>
+    <button type="button" class="secondary mini" id="customerLouPreviewSmaller" aria-label="Kecilkan pratonton">−</button>
+    <button type="button" class="secondary mini" id="customerLouPreviewLarger" aria-label="Besarkan pratonton">+</button>
+   </div>
+   <div class="lou-preview-body" id="customerLouPreviewBody" hidden></div>
+  </section>
+  <div class="lou-form-fields">
+   <label>Nama bank (pilihan)<input id="customerLouBank" maxlength="100" list="customerLouBankChoices" autocomplete="off"></label><datalist id="customerLouBankChoices"></datalist>
+   <div class="customer-form-grid">
+    <label>Tarikh diterbitkan<input id="customerLouDate" type="date" min="2000-01-01" max="2100-12-31"></label>
+    <label>Masa diterbitkan (MYT)<input id="customerLouTime" type="time"></label>
+   </div>
+   <p class="muted small">Semak tarikh pada surat. Kosongkan masa jika surat cuma menyatakan tarikh.</p>
+   <p class="muted small" id="customerLouFeedback" role="status" aria-live="polite"></p>
+   <button type="button" class="secondary mini" id="customerLouRetryRead" hidden>Baca semula</button>
+   <button type="submit" class="primary" id="customerLouSave">Simpan LOU</button>
   </div>
-  <p class="muted small">Semak tarikh pada surat. Kosongkan masa jika surat cuma menyatakan tarikh.</p>
-  <p class="muted small" id="customerLouFeedback" role="status" aria-live="polite"></p>
-  <button type="button" class="secondary mini" id="customerLouRetryRead" hidden>Cuba baca semula</button>
-  <button type="submit" class="primary" id="customerLouSave">Simpan LOU</button>
  </form>
 </dialog>
 <dialog id="customerPhoneDialog" class="customer-dialog" aria-labelledby="customerPhoneTitle">
@@ -814,8 +831,8 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
 <script src="/vso-variants.js?v=profile-sync-20261127"></script>
 <script src="/customer-workflow.js?v=customer-phones-20261127"></script>
 <script src="/customer-catalogue.js?v=20261126"></script>
-<script src="/customer-lou.js?v=lou-estimates-20261201"></script>
-<script src="/staff-customers.js?v=lou-registry-20261201"></script>
+<script src="/customer-lou.js?v=lou-preview-20261201"></script>
+<script src="/staff-customers.js?v=lou-preview-20261201"></script>
 <script src="/staff-inbox.js?v=customer-workflow-v1"></script>
 <script src="/staff-navigation.js?v=customers-v39-20261028"></script>
 <script src="/staff-passcode.js?v=customer-workflow-v1"></script>

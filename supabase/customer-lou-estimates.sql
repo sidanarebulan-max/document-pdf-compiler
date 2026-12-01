@@ -16,7 +16,7 @@ select f.id as file_id,f.customer_id as lead_id,l.assigned_id,f.storage_path,f.m
 from public.lead_hub_inbox_files f
 join public.lead_hub_leads l on l.id=f.customer_id
 where f.state='assigned' and f.byte_size<=20971520
- and f.original_name~*'\.(pdf|jpe?g|png|webp)$'
+ and f.original_name~*'\.(pdf|jpe?g|png|webp|heic|heif|docx|xlsx|xls|txt)$'
  and (f.original_name~*'(^|[^a-z])l[ ._-]*o[ ._-]*u([^a-z]|$)|letter[ _-]+of[ _-]+undertaking|surat[ _-]+aku[ _-]*janji'
   or exists(select 1 from public.lead_hub_customer_lou x where x.lead_id=l.id and x.file_id=f.id))
  and not exists(select 1 from public.lead_hub_customer_lou x where x.lead_id=l.id and x.issued_on is not null);

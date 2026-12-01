@@ -272,3 +272,22 @@ html[data-ios-theme] .faris-staff .insights-kpi.lou small:first-of-type{display:
  .lou-registry-record>div:nth-child(2){grid-column:1;grid-row:2}
  .lou-registry-record>button{grid-column:2;grid-row:1 / span 2}
 }
+
+#customerLouDialog{width:min(1050px,calc(100% - 24px));max-width:none}
+#customerLouForm{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-areas:"preview source" "preview fields";grid-template-rows:auto 1fr;gap:14px 22px}
+.lou-form-source{grid-area:source}
+.lou-form-source:empty,.lou-form-source:has(>div[hidden]){display:none}
+.lou-form-fields{grid-area:fields;min-width:0}
+.lou-file-preview{grid-area:preview;min-width:0;align-self:start;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.lou-preview-head{display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px}
+.lou-preview-head h4,.lou-preview-head p{margin:0;overflow-wrap:anywhere}
+.lou-preview-head p{margin-top:4px}
+.lou-preview-head a{align-self:center;text-decoration:none}
+.lou-preview-tools{display:flex;gap:6px;align-items:center;padding:0 12px 8px}
+.lou-preview-body{overflow:auto;max-height:55vh;background:var(--sub);padding:8px}
+.lou-preview-body canvas,.lou-preview-body img{display:block;max-width:none;height:auto;margin-inline:auto}
+.lou-preview-body pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:8px;line-height:1.55}
+@media(max-width:720px){
+ #customerLouForm{grid-template-columns:minmax(0,1fr);grid-template-areas:"source" "preview" "fields";grid-template-rows:auto}
+ .lou-preview-body{max-height:38vh}
+}

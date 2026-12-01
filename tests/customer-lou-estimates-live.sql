@@ -18,7 +18,7 @@ begin
  values(actor,actor,'qa/'||gen_random_uuid(),'LOU A.pdf','application/pdf',30,repeat('a',64),'web_upload','assigned',fixture,'2026-12-01 09:10+08')
  returning id into file_a;
  insert into public.lead_hub_inbox_files(owner_id,uploaded_by,storage_path,original_name,mime_type,byte_size,sha256,source,state,customer_id,created_at)
- values(actor,actor,'qa/'||gen_random_uuid(),'LOU B.png','image/png',30,repeat('b',64),'web_upload','assigned',fixture,'2026-12-03 09:10+08')
+ values(actor,actor,'qa/'||gen_random_uuid(),'LOU B.txt','text/plain',30,repeat('b',64),'web_upload','assigned',fixture,'2026-12-03 09:10+08')
  returning id into file_b;
  assert (select count(*) from public.lead_hub_lou_scan_queue(actor) where lead_id=fixture)=2;
  assert not exists(select 1 from public.lead_hub_lou_scan_queue(gen_random_uuid()) where lead_id=fixture);
