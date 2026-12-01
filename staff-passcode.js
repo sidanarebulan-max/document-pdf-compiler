@@ -386,7 +386,7 @@ function renderLeads(){
     </select></label></div>`:"";
   const whatsApp=l.consent_confirmed
    ?`<a class="wa lead-quick-wa" data-open="${esc(l.id)}" href="${esc(waUrl(l))}" target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>`
-   :'<span class="small attention">Tiada izin</span>';
+   :'<button type="button" class="secondary mini" data-confirm-consent="'+esc(l.id)+'" aria-label="Sahkan izin WhatsApp">Sahkan izin</button>';
   return `<article class="lead" data-id="${esc(l.id)}">
     <div class="lead-compact">
       <button class="lead-identity" type="button" data-expand="${esc(l.id)}" aria-controls="lead-details-${esc(l.id)}" aria-expanded="${open}">
@@ -411,7 +411,8 @@ function renderLeads(){
       <button class="secondary save-details" data-save="${esc(l.id)}" type="button">Simpan status & catatan</button>
       ${l.pm_confirmed_at?
         '<p class="pm-confirmed-note">✅ Dah PM · '+esc(pmTime(l.pm_confirmed_at))+'</p>':
-        '<button class="pm-confirm-button" type="button" data-confirm-pm="'+esc(l.id)+'">✓ Tandakan Dah PM</button>'}
+        l.consent_confirmed?'<button class="pm-confirm-button" type="button" data-confirm-pm="'+esc(l.id)+'">✓ Tandakan Dah PM</button>':
+        '<p class="small attention">Izin WhatsApp belum disahkan.</p>'}
       <div class="leadwork">
         <button class="secondary" type="button" data-customer-open="${esc(l.id)}">♙ Lihat Profil</button>
         <button class="secondary" type="button" data-workspace-doc="${esc(l.id)}">📑 Urus Dokumen</button>
@@ -656,7 +657,30 @@ function wireEvents(){
   const opened=e.target.closest("[data-history-open]");
   if(opened){call("open_shared",{lead_id:opened.dataset.historyOpen,operation_id:crypto.randomUUID()}).catch(err=>notice("appNotice","Log buka WhatsApp tidak berjaya: "+err.message,true))}
  });
- $("leadList").addEventListener("click",e=>{
+ document.addEventListener("faris:whatsapp-lead-updated",e=>{
+  const {accountId,lead,created}=e.detail;
+  if(user?.id!==accountId)return;
+  if(created){
+   if(!leads.some(row=>row.id===lead.id)){leads.unshift(lead);metrics();}
+  }else{
+   for(const row of [...leads,...myPm,...assignmentHistory.map(record=>record.lead)]){
+    if(row?.id===lead.id&&row.phone_e164===lead.phone_e164)row.consent_confirmed=lead.consent_confirmed;
+   }
+  }
+  renderLeads();
+ });
+ $("leadList").addEventListener("click",async e=>{
+  const consent=e.target.closest("[data-confirm-consent]");
+  if(consent){
+   const lead=leads.find(row=>row.id===consent.dataset.confirmConsent);
+   if(!lead)return;
+   consent.disabled=true;
+   try{
+    if(await window.FARIS_CUSTOMERS.confirmWhatsAppConsent(lead))notice("appNotice","Izin WhatsApp direkodkan.");
+   }catch(error){notice("appNotice",error.message,true);}
+   finally{consent.disabled=false;}
+   return;
+  }
   const exp=e.target.closest("[data-expand]");
   if(exp){toggleLeadDetails(exp.dataset.expand);return}
   const saveBtn=e.target.closest("[data-save]");

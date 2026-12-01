@@ -53,7 +53,7 @@ async function handler(req:Request){
   if(b.account_id!==a.id)return json(req,{ok:false,error:"Akaun telah berubah. Buka semula bahagian Pelanggan."},403);
   let values;try{values=validate(b.action,b.data)}catch(e){return json(req,{ok:false,error:e.message},400)}
   const {data:created,error}=await db.from("lead_hub_leads")
-   .upsert({...values,assigned_id:a.id,created_by:a.id,stage:"new",consent_confirmed:false},{onConflict:"phone_e164",ignoreDuplicates:true})
+   .upsert({...values,assigned_id:a.id,created_by:a.id,stage:"new"},{onConflict:"phone_e164",ignoreDuplicates:true})
    .select("id").maybeSingle();
   if(error&&error.message!=="CUSTOMER_PHONE_IN_USE")throw error;
   if(created)return json(req,{ok:true,lead_id:created.id,created:true},201);
@@ -104,6 +104,14 @@ async function handler(req:Request){
   return json(req,{ok:true,customers:data,total:count||0,next_offset:offset+(data?.length||0)<(count||0)?offset+(data?.length||0):null,staff,models});
  }
  if(!isId(b.lead_id))return json(req,{ok:false,error:"Customer tidak sah."},400);
+ if(b.action==="record_whatsapp_consent"){
+  if(b.account_id!==a.id)return json(req,{ok:false,error:"Akaun telah berubah. Buka semula bahagian Pelanggan."},403);
+  let values;try{values=validate(b.action,b.data)}catch(e){return json(req,{ok:false,error:e.message},400)}
+  const {error}=await db.rpc("lead_hub_customer_record_whatsapp_consent",{_actor:a.id,_lead:b.lead_id,...values});
+  if(error?.message==="PHONE_CONFLICT")return json(req,{ok:false,error:"Nombor telefon telah berubah. Tekan Refresh sebelum mengesahkan izin."},409);
+  if(error)throw error;
+  return json(req,{ok:true});
+ }
  if(b.action==="save_phones"){
   if(b.account_id!==a.id)return json(req,{ok:false,error:"Akaun telah berubah. Buka semula bahagian Pelanggan."},403);
   let values;try{values=validate(b.action,b.data)}catch(e){return json(req,{ok:false,error:e.message},400)}

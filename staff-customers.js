@@ -393,6 +393,19 @@ function caseStatusValues(){return {...profileValues(),sales_status:$('customerC
 function referenceFilesMarkup(files){
  return files.length?files.map(f=>'<article class="customer-file"><label><input type="checkbox" data-customer-file="'+esc(f.id)+'" '+(selected.has(f.id)?'checked':'')+'><span><b>'+esc(f.original_name)+'</b><small>'+(f.byte_size/1048576).toFixed(2)+' MB · '+esc(when(f.created_at))+'</small></span></label><div class="customer-row-actions"><button type="button" class="secondary" data-customer-preview="'+esc(f.id)+'">Pratonton</button><button type="button" class="secondary" data-customer-download="'+esc(f.id)+'">Download</button><button type="button" class="secondary" data-customer-unlink="'+esc(f.id)+'">Nyahpaut</button></div></article>').join(''):'<div class="empty">Belum ada dokumen rujukan. Upload dokumen lengkap atau dokumen sokongan di sini.</div>';
 }
+function publishWhatsAppLead(lead,created=false){
+ document.dispatchEvent(new CustomEvent('faris:whatsapp-lead-updated',{detail:{accountId:user.id,lead,created}}));
+}
+async function confirmWhatsAppConsent(lead){
+ if(!user||lead.consent_confirmed)return false;
+ const {id,phone_e164}=lead,gen=epoch,account_id=user.id;
+ if(!window.confirm('Sahkan pelanggan pada nombor +'+phone_e164+' telah memberi izin untuk dihubungi melalui WhatsApp?'))return false;
+ await request('record_whatsapp_consent',{lead_id:id,account_id,data:{phone:phone_e164,confirmed:true}});
+ if(gen!==epoch||user?.id!==account_id)return false;
+ publishWhatsAppLead({id,phone_e164,consent_confirmed:true});
+ window.FARIS_CUSTOMER_WORKFLOW?.notify(id);
+ return true;
+}
 function renderProfile(fill=true){
  const {lead:l,profile:p,staff}=customer;
  renderSalesTimeline(p,l,salesEventDates,customer.lou_letters);
@@ -400,7 +413,11 @@ function renderProfile(fill=true){
  $('customerNextAction').innerHTML='<b>Tindakan seterusnya</b>'+esc(p.next_action||'Belum ditetapkan')+'<br>Follow-up: '+esc(profileFollowStamp(l,p)?when(p.follow_up_due_at):day(l.follow_up_at));
  $('customerFinishFollow').classList.toggle('hide',!l.follow_up_at);$('customerRescheduleFollow').classList.toggle('hide',!l.follow_up_at);
  renderBanks(customer.banks||[]);
- const wa=$('customerWhatsapp');wa.setAttribute('aria-disabled',String(!l.consent_confirmed));if(l.consent_confirmed)wa.href='https://wa.me/'+l.phone_e164;else wa.removeAttribute('href');
+ const wa=$('customerWhatsapp');
+ wa.classList.toggle('hide',!l.consent_confirmed);
+ wa.setAttribute('aria-disabled',String(!l.consent_confirmed));
+ if(l.consent_confirmed)wa.href='https://wa.me/'+l.phone_e164;else wa.removeAttribute('href');
+ $('customerWhatsAppConsent').classList.toggle('hide',!!l.consent_confirmed);
  $('cpPhone').value=l.phone_e164;
  const additional=customer.additional_phones||[],additionalLabel=$('customerAdditionalPhones');
  additionalLabel.hidden=!additional.length;
@@ -447,6 +464,7 @@ function bindCustomerCreation(){
   e.preventDefault();
   if(!user||busy||!dialog.open)return;
   const gen=epoch, data=Object.fromEntries(new FormData(form));
+  data.consent_confirmed=form.elements.consent_confirmed.checked;
   const controls=dialog.querySelectorAll('button,input,select');
   busyState(true);
   controls.forEach(control=>control.disabled=true);
@@ -467,7 +485,10 @@ function bindCustomerCreation(){
   }
   if(gen!==epoch||!result)return;
   dialog.close();
-  if(await open(result.lead_id)&&gen===epoch)notice(result.created?'Pelanggan baharu berjaya ditambah.':'Nombor ini sudah berdaftar. Profil sedia ada dibuka.');
+  if(await open(result.lead_id)&&gen===epoch){
+   if(result.created)publishWhatsAppLead(customer.lead,true);
+   notice(result.created?'Pelanggan baharu berjaya ditambah.':'Nombor ini sudah berdaftar. Profil sedia ada dibuka.');
+  }
  });
 }
 function bindCustomerPhones(){
@@ -1142,7 +1163,7 @@ function bindTracking(){
   else $('customerActionFeedback').textContent=$('customersNotice').textContent;
  });
 }
-window.FARIS_CUSTOMERS={onLogin(account){reset();user=account;$('customersStaff').classList.toggle('hide',user.role!=='admin')},onLogout:reset,onWhatsappShow:loadWhatsappTrend,onShow(){const params=new URLSearchParams(location.search),target=params.get('customer');if(target&&/^[a-f0-9-]{36}$/i.test(target)){const requestedTab=params.get('customer_tab');params.delete('customer');params.delete('customer_tab');history.replaceState(null,'',location.pathname+(params.size?'?'+params:'')+location.hash);open(target).then(()=>{if(customer?.lead.id===target&&requestedTab==='documents')showTab('documents')});return}if(customer){const gen=epoch;Promise.resolve(sharedFlow?.flush()).then(()=>refreshProfile()).catch(e=>{if(gen===epoch)notice(e.message,true)})}else showCustomerList()},open,
+window.FARIS_CUSTOMERS={onLogin(account){reset();user=account;$('customersStaff').classList.toggle('hide',user.role!=='admin')},onLogout:reset,confirmWhatsAppConsent,onWhatsappShow:loadWhatsappTrend,onShow(){const params=new URLSearchParams(location.search),target=params.get('customer');if(target&&/^[a-f0-9-]{36}$/i.test(target)){const requestedTab=params.get('customer_tab');params.delete('customer');params.delete('customer_tab');history.replaceState(null,'',location.pathname+(params.size?'?'+params:'')+location.hash);open(target).then(()=>{if(customer?.lead.id===target&&requestedTab==='documents')showTab('documents')});return}if(customer){const gen=epoch;Promise.resolve(sharedFlow?.flush()).then(()=>refreshProfile()).catch(e=>{if(gen===epoch)notice(e.message,true)})}else showCustomerList()},open,
  linkFromInbox(data){if(!user||busy||!data.ids?.length)return;louRegistryView=null;louRegistrySequence++;$('customerLouRegistry').classList.add('hide');linkHandoff=data;sharedFlow?.flush().then(()=>{if(!customer){sharedFlow?.close();sharedFlow=null}}).catch(e=>notice(e.message,true));customer=null;dirty=false;$('customerDetail').classList.add('hide');$('customersDirectory').classList.remove('hide');window.FARIS_NAV.show('customers');renderDirectory()}};
 document.addEventListener('DOMContentLoaded',()=>{
  if(window.FARIS_CUSTOMER_WORKFLOW&&window.FARIS_APPLICATION_CORE)mountSharedProfile();
@@ -1213,6 +1234,21 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('customerInboxList').addEventListener('change',e=>{const id=e.target.dataset.customerInbox;if(id){e.target.checked?pickerSelected.add(id):pickerSelected.delete(id);$('customerInboxStatus').textContent=pickerSelected.size+' fail dipilih'}});
  $('customerInboxLink').addEventListener('click',async()=>{if(!pickerSelected.size||busy)return;$('customerInboxLink').disabled=true;try{if(await runWrite('link_files',{ids:[...pickerSelected],...pickerMeta},'Fail dipautkan kepada profil customer.'))$('customerInboxDialog').close()}finally{$('customerInboxLink').disabled=false}});
  $('customerPreviewClose').addEventListener('click',()=>$('customerPreview').close());$('customerPreview').addEventListener('close',clearPreview);$('customerPreviewDownload').addEventListener('click',()=>{if(previewFile&&user)saveFile(previewFile)});
+ $('customerWhatsAppConsent').addEventListener('click',async()=>{
+  if(!customer||busy||customer.lead.consent_confirmed)return;
+  if(dirty){notice('Simpan perubahan profil dahulu sebelum mengesahkan izin.',true);return;}
+  const gen=epoch,id=customer.lead.id;
+  busyState(true);
+  try{
+   await sharedFlow?.flush();
+   if(gen!==epoch||customer?.lead.id!==id)return;
+   if(await confirmWhatsAppConsent(customer.lead)&&gen===epoch){
+    await refreshProfile();
+    if(gen===epoch)notice('Izin WhatsApp direkodkan.');
+   }
+  }catch(error){if(gen===epoch)notice(error.message,true);}
+  finally{if(gen===epoch)busyState(false);}
+ });
  $('customerWhatsapp').addEventListener('click',e=>{if(!customer?.lead.consent_confirmed){e.preventDefault();return}const gen=epoch;request('opened',{lead_id:customer.lead.id},'lead-hub').catch(err=>{if(gen===epoch)notice(err.message,true)})});
 });
 })();

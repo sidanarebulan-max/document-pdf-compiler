@@ -5,14 +5,23 @@ test('Manual customer creation normalizes phone numbers and accepts an optional 
  const data={customer_name:' Walk-in Ujian ',source:'Walk-in'};
  for(const phone of ['012-000 0123','+60 (12) 000-0123','60120000123']){
   assert.deepEqual(validate('create_customer',{...data,phone}),{
-   customer_name:'Walk-in Ujian',phone_e164:'60120000123',source:'Walk-in',model:''
+   customer_name:'Walk-in Ujian',phone_e164:'60120000123',source:'Walk-in',model:'',consent_confirmed:false
   });
  }
  const valid={...data,phone:'01100000123',model:'Proton Saga'};
  assert.equal(validate('create_customer',valid).model,'Proton Saga');
+ assert.equal(validate('create_customer',{...valid,consent_confirmed:true}).consent_confirmed,true);
+ assert.throws(()=>validate('create_customer',{...valid,consent_confirmed:'true'}));
  for(const patch of [{phone:'No 0120000123'},{phone:'+60120000123 ext 3'},{phone:'0300000123'},{customer_name:'   '},{customer_name:{}},{source:''},{source:'WhatsApp'},{model:{}}]){
   assert.throws(()=>validate('create_customer',{...valid,...patch}));
  }
+});
+test('WhatsApp consent requires explicit confirmation for a valid phone number',async()=>{
+ const {validate}=await modulePromise;
+ const fields={phone:'+60 (12) 000-0123',confirmed:true};
+ assert.deepEqual(validate('record_whatsapp_consent',fields),{_expected_phone:'60120000123'});
+ assert.throws(()=>validate('record_whatsapp_consent',{...fields,confirmed:false}));
+ assert.throws(()=>validate('record_whatsapp_consent',{...fields,phone:'0300000123'}));
 });
 const profile=()=>({customer_name:' Test ',model:'e.MAS 5',sales_status:'documents',booking_status:'none',expected_revision:0,expected_lead_updated_at:'2026-10-28T01:00:00Z',follow_up_at:'2026-11-01'});
 test('sales and bank validation rejects invalid money, status, dates and blank stop reasons',async()=>{const {validate}=await modulePromise;assert.equal(validate('save_profile',profile()).customer_name,'Test');for(const patch of [{sales_status:'pm_sent'},{sales_status:'on_hold'},{deposit:-1},{loan_amount:'NaN'},{booking_amount:'1.005'},{follow_up_at:'2026-02-30'},{expected_revision:null}])assert.throws(()=>validate('save_profile',{...profile(),...patch}));assert.throws(()=>validate('save_bank',{bank_name:'Bank',status:'unknown'}))});

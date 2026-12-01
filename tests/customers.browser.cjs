@@ -10,7 +10,7 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  let revoked=false,tick=0,events=[],allFiles=[{id:fileId,customer_id:leadId,original_name:'IC-customer.png',mime_type:'image/png',byte_size:png.length,party:'HIRER',category:'IC',created_at:'2026-10-28T01:00:00Z'},{id:unlinkedId,customer_id:null,original_name:'Penyata-bank.png',mime_type:'image/png',byte_size:png.length,party:'HIRER',category:'BANK',created_at:'2026-10-28T01:00:00Z'}];
  const customer={lead:{id:leadId,customer_name:'Customer Ujian',phone_e164:'60100000111',model:'e.MAS 5',source:'Browser Test',stage:'claimed',notes:'Catatan WhatsApp asal',consent_confirmed:true,assigned_id:user.id,follow_up_at:null,created_at:'2026-10-28T01:00:00Z',updated_at:'2026-10-28T01:00:00Z'},profile:{lead_id:leadId,sales_status:'new',variant:'Premium',colour:'White',lou_received:false,trade_in:false,next_action:'',closure_reason:'',guarantor_required:false,booking_status:'none',booking_amount:null,selling_price:null,deposit:null,loan_amount:null,revision:0},staff:user,files:[],banks:[],checklist:[],notes:[]};
  const {validate}=await import('../supabase/functions/lead-hub-customers/validation.mjs');
- let manualCustomer,createCalls=0,louUploads=0,louReads=0;
+ let manualCustomer,createCalls=0,consentCalls=0,pmCalls=0,louUploads=0,louReads=0;
  const legacyId='60000000-0000-4000-8000-000000000001';
  const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1400,height:1000},isMobile:mobile,hasTouch:mobile,acceptDownloads:true});await ctx.addInitScript(()=>localStorage.setItem('faris_lead_hub_session_v2','customer-fixture-session'));
  const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -65,9 +65,17 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
      try{values=validate(b.action,b.data)}catch(error){return respond(400,{ok:false,error:error.message})}
      if(values.phone_e164==='60120000999')return respond(409,{ok:false,error:'Nombor ini sudah berdaftar. Hubungi admin untuk semak agihan pelanggan.'});
      if(manualCustomer)return respond(200,{ok:true,created:false,lead_id:manualId});
-     manualCustomer={...structuredClone(customer),additional_phones:[],lou_letters:[],lead:{...customer.lead,...values,id:manualId,stage:'new',consent_confirmed:false,notes:'',follow_up_at:null},
+     manualCustomer={...structuredClone(customer),additional_phones:[],lou_letters:[],lead:{...customer.lead,...values,id:manualId,stage:'new',pm_confirmed_at:null,notes:'',follow_up_at:null},
       profile:{...customer.profile,lead_id:manualId,sales_status:'new',variant:'',colour:'',lou_received:false,trade_in:false,next_action:'',revision:0},files:[],banks:[],notes:[]};
      return respond(201,{ok:true,created:true,lead_id:manualId});
+    }
+    else if(b.action==='record_whatsapp_consent'){
+     consentCalls++;
+     assert.equal(b.account_id,user.id);
+     assert.equal(b.lead_id,manualId);
+     assert.equal(validate(b.action,b.data)._expected_phone,manualCustomer.lead.phone_e164);
+     manualCustomer.lead.consent_confirmed=true;
+     result={ok:true};
     }
     else if(b.action==='save_phones'){
      assert.equal(b.account_id,user.id);
@@ -126,7 +134,13 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
     }
     else if(b.action==='list')result={ok:true,files:allFiles.filter(f=>b.state==='all'||(b.state==='inbox'?!f.customer_id:!!f.customer_id)),total:allFiles.length,next_offset:null,staff:[]};
     else result={ok:true,user};
-   }else result=b.action==='me'?{ok:true,user}:b.action==='list'?{ok:true,leads:[customer.lead],history:[],assignment_history:[],my_pm:[],activity_log:[],staff:[user],available_count:0}:{ok:true,team:{},personal:{}};
+   }else if(b.action==='confirm_pm'){
+    pmCalls++;
+    assert.equal(b.lead_id,manualId);
+    assert.equal(manualCustomer.lead.consent_confirmed,true);
+    manualCustomer.lead.pm_confirmed_at='2026-12-03T04:30:00Z';
+    result={ok:true};
+   }else result=b.action==='me'?{ok:true,user}:b.action==='list'?{ok:true,leads:[customer.lead,manualCustomer?.lead].filter(Boolean),history:[],assignment_history:[],my_pm:[],activity_log:[],staff:[user],available_count:0}:{ok:true,team:{},personal:{}};
    return route.fulfill({contentType:'application/json',headers,body:JSON.stringify(result)});
   }
   return route.fulfill({contentType:'text/javascript',body:''});
@@ -429,6 +443,10 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  assert.equal(await form.locator('[name="customer_name"]').inputValue(),'Pelanggan Walk-in Ujian');
  await form.locator('[name="phone"]').fill('+60 (12) 000-0123');
  if(!mobile)await page.locator('#customerCreateModel').selectOption('Proton Saga');
+ const createConsent=form.locator('[name="consent_confirmed"]');
+ assert.equal(await createConsent.isChecked(),false);
+ if(!mobile)await createConsent.check();
+ customer.lead.pm_confirmed_at='2026-11-20T04:30:00Z';
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await save.click();
  await page.getByText('Pelanggan baharu berjaya ditambah.',{exact:true}).waitFor();
@@ -436,14 +454,44 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  assert.equal(await page.locator('#cpPhone').inputValue(),'60120000123');
  assert.equal(await page.locator('#cpModel').inputValue(),mobile?'':'Proton Saga');
  assert.match(await page.locator('#customerSourceInfo').innerText(),/Walk-in/);
- assert.equal(await page.locator('#customerWhatsapp').getAttribute('href'),null);
+ assert.equal(await page.locator('#customerWhatsapp').getAttribute('href'),mobile?null:'https://wa.me/60120000123');
  await page.locator('#customerCreateOpen').click();
  await form.locator('[name="customer_name"]').fill('Nama daripada cubaan pendua');
  await form.locator('[name="phone"]').fill('0120000123');
  await form.locator('[name="source"]').selectOption('Rujukan');
+ await createConsent.check();
  await save.click();
  await page.getByText('Nombor ini sudah berdaftar. Profil sedia ada dibuka.',{exact:true}).waitFor();
  assert.equal(await page.locator('#cpName').inputValue(),'Pelanggan Walk-in Ujian');
+
+ if(mobile){
+  assert.equal(await page.locator('#customerWhatsapp').getAttribute('href'),null,'duplicate creation cannot change existing consent');
+  if(role==='admin'){
+   page.once('dialog',dialog=>dialog.dismiss());
+   await page.locator('#customerWhatsAppConsent').click();
+   assert.equal(consentCalls,0);
+   page.once('dialog',dialog=>dialog.accept());
+   await page.locator('#customerWhatsAppConsent').click();
+   await page.getByText('Izin WhatsApp direkodkan.',{exact:true}).waitFor();
+  }
+ }
+ await nav.locator('[data-'+(mobile?'mobile':'workspace')+'-nav="whatsapp"]').click();
+ const leadCard=page.locator('#leadList [data-id="'+manualId+'"]');
+ await leadCard.waitFor();
+ if(mobile&&role==='staff'){
+  await leadCard.locator('[data-expand]').click();
+  await leadCard.getByText('Izin WhatsApp belum disahkan.').waitFor();
+  assert.equal(await leadCard.locator('[data-confirm-pm]').count(),0);
+  page.once('dialog',dialog=>dialog.accept());
+  await leadCard.getByRole('button',{name:'Sahkan izin WhatsApp'}).click();
+ }else await leadCard.locator('[data-expand]').click();
+ await leadCard.getByRole('link',{name:'WhatsApp ↗'}).waitFor();
+ page.once('dialog',dialog=>dialog.accept());
+ await leadCard.getByRole('button',{name:/Tandakan Dah PM/}).click();
+ await leadCard.getByText(/Dah PM ·/).waitFor();
+ assert.equal(pmCalls,1);
+ assert.equal(consentCalls,mobile?1:0);
+ assert.equal(customer.lead.pm_confirmed_at,'2026-11-20T04:30:00Z');
 
  await page.locator('#signoutBtn').click();await page.waitForFunction(()=>document.getElementById('customerFiles').children.length===0);assert.equal(await page.locator('#cpName').inputValue(),'');assert.equal(await page.locator('#customerPreview').isVisible(),false);assert.deepEqual(errors,[]);
  console.log('PASS '+role+'/'+(mobile?'phone':'desktop')+': manual customer creation, phone validation and duplicate handling');

@@ -29,7 +29,13 @@ export function validate(action,d={}){
   if(typeof d.customer_name!=='string')throw Error('Nama pelanggan tidak sah.');
   if(!manualSources.has(d.source))throw Error('Pilih sumber pelanggan.');
   if(d.model!=null&&typeof d.model!=='string')throw Error('Model kereta tidak sah.');
-  return {customer_name:text(d.customer_name,120,'Nama pelanggan',true),phone_e164:phone,source:d.source,model:text(d.model,100,'Model kereta')};
+  if(Object.hasOwn(d,'consent_confirmed')&&typeof d.consent_confirmed!=='boolean')throw Error('Pilihan izin WhatsApp tidak sah.');
+  return {customer_name:text(d.customer_name,120,'Nama pelanggan',true),phone_e164:phone,source:d.source,
+   model:text(d.model,100,'Model kereta'),consent_confirmed:d.consent_confirmed===true};
+ }
+ if(action==='record_whatsapp_consent'){
+  if(d.confirmed!==true)throw Error('Sahkan pelanggan telah memberi izin WhatsApp.');
+  return {_expected_phone:requiredPhone(d.phone)};
  }
  if(action==='save_phones'){
   const primary=requiredPhone(d.primary),previousPrimary=requiredPhone(d.previous_primary);
