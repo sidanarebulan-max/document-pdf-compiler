@@ -18,7 +18,7 @@ export function dashboardFilters(b,statuses,isId){
 }
 
 export function trackingFilters(b, statuses, bankStatuses, isId){
- const review=['lou_undated','lou_estimated'].includes(b.bucket);
+ const review=['lou_review','lou_undated','lou_estimated'].includes(b.bucket);
  const filters=dashboardFilters(review?{...b,bucket:''}:b,statuses,isId);
  const basis=b.basis||'received',follow=b.follow||'',bankStatus=b.bank_status||'';
  if(!['activity','received','created','updated','delivered'].includes(basis)||

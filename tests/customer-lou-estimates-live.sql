@@ -6,6 +6,8 @@ declare
  fixture uuid;
  file_a uuid;
  file_b uuid;
+ undated uuid;
+ outsider uuid;
  marker text:='lou-estimate-qa-'||gen_random_uuid();
  result jsonb;
 begin
@@ -44,7 +46,22 @@ begin
  assert result->>'total'='1' and result#>>'{insights,stats,lou_confirmed}'='1' and result#>>'{insights,stats,lou_estimated}'='0';
  assert result#>>'{customers,0,lou_issued_on}'='2026-12-01';
  assert not exists(select 1 from public.lead_hub_lou_scan_queue(actor) where lead_id=fixture);
+ insert into public.lead_hub_leads(customer_name,phone_e164,assigned_id,created_at)
+ values(marker||' no date','601'||lpad(floor(random()*1000000000)::text,9,'0'),actor,'2026-10-15T00:00:00Z') returning id into undated;
+ update public.lead_hub_customer_profiles set lou_received=true where lead_id=undated;
+ result:=public.lead_hub_customer_tracking(actor,_search=>marker,_basis=>'delivered',_from=>'2026-12-01',_to=>'2026-12-01',_bucket=>'lou_review');
+ assert result->>'total'='1' and result#>>'{insights,stats,lou_review}'='1';
+ assert result#>>'{customers,0,id}'=undated::text;
+ update public.lead_hub_customer_lou set issued_on=null where lead_id=fixture;
+ result:=public.lead_hub_customer_tracking(actor,_search=>marker,_basis=>'delivered',_from=>'2026-12-01',_to=>'2026-12-01',_bucket=>'lou_review');
+ assert result->>'total'='2' and result#>>'{insights,stats,lou_review}'='2';
+ assert jsonb_path_exists(result,'$.customers[*] ? (@.lou_estimated == true)');
+ select id into outsider from public.lead_hub_accounts where active and role='staff' and id<>actor limit 1;
+ if outsider is not null then
+  result:=public.lead_hub_customer_tracking(outsider,_search=>marker,_bucket=>'lou_review');
+  assert result->>'total'='0' and result#>>'{insights,stats,lou_review}'='0';
+ end if;
  assert not has_table_privilege('authenticated','public.lead_hub_lou_scan_candidates','select');
 end $$;
 rollback;
-select 'PASS estimate counted once, month from document, access scoped, confirmation overrides and no stale downgrade' as verification;
+select 'PASS estimate counted once, month from document, access scoped, confirmation overrides, pending review includes both kinds across all dates, and no stale downgrade' as verification;

@@ -102,7 +102,7 @@ create or replace function public.lead_hub_customer_tracking(
 declare result jsonb;
 begin
  if not exists(select 1 from public.lead_hub_accounts where id=_actor and active) then raise exception using errcode='42501',message='Account unavailable'; end if;
- if _group not in ('day','week','month') or _bucket not in ('','lou','lou_estimated','lou_undated','delivered','pending','trade_in')
+ if _group not in ('day','week','month') or _bucket not in ('','lou','lou_review','lou_estimated','lou_undated','delivered','pending','trade_in')
   or _basis not in ('activity','received','created','updated','delivered') or _offset<0 or _offset>1000000000 or (_from is not null and _to is not null and _from>_to)
  then raise exception 'Invalid dashboard filters'; end if;
  with actor as materialized (
@@ -156,8 +156,8 @@ begin
  ), due as materialized (
   select *,case when sort_at<=now() then 'overdue' when due_date=(now() at time zone 'Asia/Kuala_Lumpur')::date then 'today' else 'upcoming' end as urgency
   from reminders
- ), matched as materialized (
-  select d.*,
+ ), matched_all_dates as materialized (
+  select d.*,(_basis<>'delivered' or (d.delivered_at is not null and d.sales_status='delivered')) as basis_matches,
    public.lead_hub_lou_in_period((filter_at at time zone 'Asia/Kuala_Lumpur')::date,_from,_to) as lead_in_period,
    lou_received and (_basis='activity' or public.lead_hub_lou_in_period((filter_at at time zone 'Asia/Kuala_Lumpur')::date,_from,_to))
     and (case when lou_issued_on is null then _from is null and _to is null
@@ -167,7 +167,6 @@ begin
   from dated d where
    (_status='' or sales_status=_status) and (_model is null or model=_model) and (_staff is null or assigned_id=_staff)
    and (_variant is null or variant_key=_variant) and (_colour is null or colour_key=_colour)
-   and (_basis<>'delivered' or (d.delivered_at is not null and d.sales_status='delivered'))
    and (case when _bank_status='not_submitted' then not exists(select 1 from banks b where b.lead_id=d.id and (b.submitted_at is not null or b.status in ('submitted','review','documents','approved','rejected')) and (_bank='' or lower(trim(b.bank_name))=_bank))
     when _bank<>'' or _bank_status<>'' or _bank_from is not null or _bank_to is not null then exists(
       select 1 from banks b where b.lead_id=d.id and (_bank='' or lower(trim(b.bank_name))=_bank)
@@ -181,10 +180,13 @@ begin
     when 'mine' then d.assigned_id=_actor
     else true end)
    and (_search='' or strpos(lower(customer_name),lower(_search))>0 or public.lead_hub_customer_phone_matches(d.id,_search))
+ ), matched as materialized (
+  select * from matched_all_dates where basis_matches
  ), base as materialized (
   select * from matched where lead_in_period or lou_in_period or delivery_in_period
  ), filtered as materialized (
-  select * from matched where case _bucket
+  select * from matched_all_dates where (_bucket='lou_review' or basis_matches) and case _bucket
+   when 'lou_review' then lou_received and (lou_estimated or lou_issued_on is null)
    when 'lou' then lou_in_period
    when 'lou_estimated' then lou_in_period and lou_estimated
    when 'lou_undated' then lou_received and lou_issued_on is null
@@ -227,6 +229,7 @@ begin
    count(*) filter(where lou_in_period and lou_estimated) as lou_estimated,
    count(*) filter(where lou_in_period and sales_status not in ('delivered','on_hold','cancelled')) as lou_open,
    (select count(*) from matched where lou_received and lou_issued_on is null) as lou_undated,
+   (select count(*) from matched_all_dates where lou_received and (lou_estimated or lou_issued_on is null)) as lou_review,
    count(*) filter(where delivery_in_period) as delivered,
    count(*) filter(where lead_in_period and outcome='pending') as pending,
    count(*) filter(where lead_in_period and trade_in) as trade_in,

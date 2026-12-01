@@ -39,10 +39,12 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
     else if(b.action==='list')result={ok:true,customers:[{...customer.lead,...customer.profile,id:leadId,staff_name:user.display_name,staff_code:user.staff_code,doc_count:customer.files.length}],total:1,next_offset:null,staff:[user],models:[{model:'e.MAS 5'}]};
     else if(b.action==='dashboard'){
      const row={...customer.lead,...customer.profile,id:leadId,staff_name:user.display_name,staff_code:user.staff_code,doc_count:customer.files.length},norm=s=>String(s||'').trim().toLowerCase(),outcome=['on_hold','cancelled'].includes(row.sales_status)?'inactive':row.sales_status==='delivered'?'delivered':row.lou_received?'lou':'pending';
-     const estimate=customer.lou_estimates?.[0];
+     const confirmed=customer.lou_letters?.find(letter=>letter.issued_on);
+     const estimate=!confirmed&&customer.lou_estimates?.[0];
+     const needsReview=(row.lou_received||!!estimate)&&!confirmed;
      if(estimate){row.lou_estimated=true;row.lou_issued_on=estimate.issued_on;row.lou_issued_time=estimate.issued_time;}
-     const base=(!b.model||row.model===b.model)&&(b.variant==null||norm(row.variant)===b.variant)&&(b.colour==null||norm(row.colour)===b.colour)&&(!b.status||row.sales_status===b.status),visible=base&&(!b.bucket||(b.bucket==='lou_estimated'?!!estimate:b.bucket==='trade_in'?row.trade_in:outcome===b.bucket)),n=visible?1:0;
-     result={ok:true,customers:visible?[row]:[],total:n,next_offset:null,options:{models:[{model:row.model}],variants:[{value:norm(row.variant),label:row.variant}],colours:[{value:norm(row.colour),label:row.colour}],staff:[user]},insights:{total:n,stats:{total:base?1:0,lou:base&&(outcome==='lou'||estimate)?1:0,lou_confirmed:0,lou_estimated:base&&estimate?1:0,delivered:base&&outcome==='delivered'?1:0,pending:base&&outcome==='pending'?1:0,trade_in:base&&row.trade_in?1:0,on_hold:0,cancelled:0},vehicles:visible?[{model:row.model,variant:norm(row.variant),label:row.model+' · '+row.variant,value:1}]:[],colours:visible?[{key:norm(row.colour),label:row.colour,value:1}]:[],statuses:visible?[{label:row.sales_status,value:1}]:[],trend:visible?[{bucket:'2026-10-28',total:1,lou:outcome==='lou'?1:0,delivered:outcome==='delivered'?1:0,pending:outcome==='pending'?1:0,trade_in:row.trade_in?1:0}]:[],generated_at:'2026-10-30T01:00:00Z'}};
+     const base=(!b.model||row.model===b.model)&&(b.variant==null||norm(row.variant)===b.variant)&&(b.colour==null||norm(row.colour)===b.colour)&&(!b.status||row.sales_status===b.status),visible=base&&(!b.bucket||(b.bucket==='lou_review'?needsReview:b.bucket==='lou_estimated'?!!estimate:b.bucket==='trade_in'?row.trade_in:outcome===b.bucket)),n=visible?1:0;
+     result={ok:true,customers:visible?[row]:[],total:n,next_offset:null,options:{models:[{model:row.model}],variants:[{value:norm(row.variant),label:row.variant}],colours:[{value:norm(row.colour),label:row.colour}],staff:[user]},insights:{total:n,stats:{total:base?1:0,lou:base&&(outcome==='lou'||estimate)?1:0,lou_confirmed:base&&confirmed?1:0,lou_estimated:base&&estimate?1:0,lou_review:base&&needsReview?1:0,delivered:base&&outcome==='delivered'?1:0,pending:base&&outcome==='pending'?1:0,trade_in:base&&row.trade_in?1:0,on_hold:0,cancelled:0},vehicles:visible?[{model:row.model,variant:norm(row.variant),label:row.model+' · '+row.variant,value:1}]:[],colours:visible?[{key:norm(row.colour),label:row.colour,value:1}]:[],statuses:visible?[{label:row.sales_status,value:1}]:[],trend:visible?[{bucket:'2026-10-28',total:1,lou:outcome==='lou'?1:0,delivered:outcome==='delivered'?1:0,pending:outcome==='pending'?1:0,trade_in:row.trade_in?1:0}]:[],generated_at:'2026-10-30T01:00:00Z'}};
     }
     else if(b.action==='insights')result={ok:true,insights:{total:1,confirm:0,pending:1,on_hold:0,cancelled:0,coloured:0,missing_colour:1,colours:[{label:'Belum diisi',value:1}],models:[{label:'e.MAS 5',value:1}],statuses:[{label:'new',value:1}],trend:[{bucket:'2026-10-28',total:1,confirm:0,pending:1}],generated_at:'2026-10-30T01:00:00Z'}};
     else if(b.action==='create_customer'){
@@ -279,10 +281,12 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  await page.locator('#customersList .customer-name-open').waitFor();
  await page.clock.setFixedTime(new Date('2026-12-03T04:00:00Z'));
  await page.locator('#customerLouScanAll').click();
- await page.getByText('Semak 1 LOU anggaran →',{exact:true}).waitFor();
+ const reviewLou=page.getByRole('button',{name:'LOU Belum Disahkan (1)',exact:true});
+ await reviewLou.waitFor();
  assert.equal(customer.lou_letters.length,0);
- assert.match(await page.locator('.insights-kpi.lou').innerText(),/0 disahkan · 1 anggaran/);
- await page.getByText('Semak 1 LOU anggaran →',{exact:true}).click();
+ await page.locator('.insights-kpi.lou').getByText('0 disahkan · 1 anggaran',{exact:true}).waitFor();
+ await reviewLou.click();
+ await page.getByText('Senarai: LOU Belum Disahkan (semua tarikh)',{exact:true}).waitFor();
  await page.locator('#customersList .customer-lou-row').filter({hasText:'LOU anggaran'}).waitFor();
  await page.locator('#customersList .customer-name-open').click();
  await page.locator('#customerLouSummary').filter({hasText:'Tarikh anggaran daripada surat'}).waitFor();
@@ -291,7 +295,11 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  assert.equal(await page.locator('#customerLouDate').inputValue(),'2026-12-02');
  assert.equal(await page.locator('#customerLouExisting').inputValue(),legacyId);
  assert.equal(louReads,scansBeforeDialog);
- await page.locator('#customerLouClose').click();
+ await page.locator('#customerLouSave').click();
+ await louDialog.waitFor({state:'hidden'});
+ await page.locator('#customerBack').click();
+ await page.getByRole('button',{name:'LOU Belum Disahkan (0)',exact:true}).waitFor();
+ await page.getByText('Tiada LOU belum disahkan dalam tapisan ini.',{exact:true}).waitFor();
 
  const form=page.locator('#customerCreateForm'),save=page.locator('#customerCreateSave');
  await page.locator('#customerCreateOpen').click();
