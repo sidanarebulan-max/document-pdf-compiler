@@ -252,3 +252,5 @@ button.insights-kpi{display:block;text-align:left;color:var(--text);font:inherit
 .customer-insight-active[hidden]{display:none}
 .customer-insight-active p,.customer-lou-review p{margin:0;overflow-wrap:anywhere}
 .customer-lou-review{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+
+html[data-ios-theme] .faris-staff .insights-kpi.lou small:first-of-type{display:block}

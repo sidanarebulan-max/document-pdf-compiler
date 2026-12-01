@@ -105,7 +105,7 @@ async function mutate(action,data,lead=customer?.lead.id){
 function busyState(on){busy=on;document.querySelectorAll('#customerDetail button,#customerDetail input,#customerDetail select,#customerDetail textarea,#customerCaseDialog button,#customerCaseDialog input,#customerCaseDialog select,#customerCaseDialog textarea,#customerBankDialog button,#customerBankDialog input,#customerBankDialog select,#customerBankDialog textarea,#customerActionDialog button,#customerActionDialog input').forEach(n=>n.disabled=on);$('customersRefresh').disabled=on;if(!on){$('cpLou').disabled=$('customerCaseLou').disabled=!!customer?.lou_letters?.length;selection()}}
 const insightCore=window.FARIS_INSIGHTS;
 const countNumber=n=>Math.max(0,Number(n)||0).toLocaleString('ms-MY');
-const BUCKETS={lou:'Jumlah LOU diterbitkan',lou_undated:'LOU belum sah tarikh',delivered:'DAH DELIVERY',pending:'PENDING',trade_in:'TRADE IN'};
+const BUCKETS={lou:'Jumlah LOU diterbitkan',lou_estimated:'LOU anggaran',lou_undated:'LOU tanpa tarikh',delivered:'DAH DELIVERY',pending:'PENDING',trade_in:'TRADE IN'};
 function exactFilter(id){const value=$(id).value;return value===''?null:JSON.parse(value)}
 function insightFilters(){
  const tracking=$('customerDateBasis').value;
@@ -121,9 +121,12 @@ function insightBars(title,data,total,kind,labels={}){
 function renderInsights(d,filters){
  const stats=d.stats||{},total=Number(d.total)||0;
  const louHint=stats.lou_open==null?'Satu kiraan bagi setiap pelanggan':countNumber(stats.lou_open)+' menunggu serahan';
- const cards=[['Jumlah LOU Diterbitkan',stats.lou,louHint,'lou'],['DAH DELIVERY',stats.delivered,'Kereta telah diserahkan','delivered'],['PENDING',stats.pending,'Aktif, belum LOU / Deliver','pending'],['TRADE IN',stats.trade_in,'Profil ditanda Trade In','trade_in']];
+ const louBreakdown=stats.lou_confirmed==null?'':countNumber(stats.lou_confirmed)+' disahkan · '+countNumber(stats.lou_estimated)+' anggaran'+
+  (!filters.from&&!filters.to&&Number(stats.lou_undated)>0?' · '+countNumber(stats.lou_undated)+' tanpa tarikh':'');
+ const cards=[['Jumlah LOU Diterbitkan',stats.lou,louBreakdown||louHint,'lou'],['DAH DELIVERY',stats.delivered,'Kereta telah diserahkan','delivered'],['PENDING',stats.pending,'Aktif, belum LOU / Deliver','pending'],['TRADE IN',stats.trade_in,'Profil ditanda Trade In','trade_in']];
  $('customerInsightsResult').innerHTML='<div class="insights-kpis">'+cards.map(([label,value,hint,key])=>'<button type="button" class="insights-kpi '+key+'" data-insight-bucket="'+key+'" aria-pressed="'+String(filters.bucket===key)+'"><span>'+label+'</span><strong>'+countNumber(value)+'</strong><small>'+esc(hint)+'</small><small class="insights-kpi-link">Lihat senarai →</small></button>').join('')+'</div>'+
- (Number(stats.lou_undated)>0?'<div class="customer-lou-review"><p class="muted small">'+countNumber(stats.lou_undated)+' pelanggan ditanda LOU dan masih menunggu pengesahan tarikh terbit untuk kiraan bulanan.</p><button type="button" class="secondary mini" data-insight-bucket="lou_undated" aria-pressed="'+String(filters.bucket==='lou_undated')+'">Semak LOU tanpa tarikh →</button></div>':'')+
+ (Number(stats.lou_estimated)>0?'<div class="customer-lou-review"><button type="button" class="secondary mini" data-insight-bucket="lou_estimated" aria-pressed="'+String(filters.bucket==='lou_estimated')+'">Semak '+countNumber(stats.lou_estimated)+' LOU anggaran →</button></div>':'')+
+ (Number(stats.lou_undated)>0?'<div class="customer-lou-review"><p class="muted small">'+countNumber(stats.lou_undated)+' pelanggan masih belum ada tarikh terbit yang boleh dikira.</p><button type="button" class="secondary mini" data-insight-bucket="lou_undated" aria-pressed="'+String(filters.bucket==='lou_undated')+'">Semak LOU tanpa tarikh →</button></div>':'')+
  '<details class="customer-mobile-fold" data-customer-fold="analysis"><summary>Pecahan jualan</summary><div class="insights-meta"><span>Pelanggan unik dalam tapisan <b>'+countNumber(stats.total)+'</b></span><span>Tangguh <b>'+countNumber(stats.on_hold)+'</b></span><span>Tidak diteruskan <b>'+countNumber(stats.cancelled)+'</b></span><span>'+esc(filters.from||'Awal rekod')+' → '+esc(filters.to||'Terkini')+' · Waktu Malaysia</span></div>'+
  '<p class="muted small insights-help">Tekan model / varian, warna atau status untuk lihat senarai pelanggan di bawah.</p><div class="insights-breakdowns">'+insightBars('Model & varian',d.vehicles||[],total,'vehicle')+insightBars('Warna kereta',d.colours||[],total,'colour')+insightBars('Status jualan',d.statuses||[],total,'status',STATUSES)+'</div></details>';
  $('customerInsightsContext').textContent='Dikemas kini '+when(d.generated_at)+' · '+countNumber(total)+' pelanggan dalam senarai'+(filters.bucket?' · '+BUCKETS[filters.bucket]:'')+'. Kotak angka ikut tapisan di bawah; pilih kotak lain untuk tukar kategori.';
@@ -160,7 +163,7 @@ function louDateText(date,time){
 }
 function louRow(row){
  if(!row.lou_received)return '';
- return '<small class="customer-lou-row">LOU · '+esc((row.lou_bank_name?row.lou_bank_name+' · ':'')+louDateText(row.lou_issued_on,row.lou_issued_time))+'</small>';
+ return '<small class="customer-lou-row">'+(row.lou_estimated?'LOU anggaran':'LOU')+' · '+esc((row.lou_bank_name?row.lou_bank_name+' · ':'')+louDateText(row.lou_issued_on,row.lou_issued_time))+'</small>';
 }
 function renderDirectory(){
  $('customersList').innerHTML=rows.length?rows.map(r=>'<article class="customer-list-row"><div class="customer-row-identity"><button type="button" class="customer-name-open" data-customer-open="'+esc(r.id)+'">'+esc(r.customer_name)+'</button><small>'+esc(r.phone_e164)+'</small></div><div class="customer-row-vehicle"><small class="customer-label">Model / Varian / Warna</small><b>'+esc(r.model||'Belum dipilih')+'</b><small class="customer-vehicle-details">'+esc(r.variant||'Varian belum diisi')+' · '+esc(r.colour||'Warna belum diisi')+'</small>'+mobileFollow(r)+'</div><div class="customer-row-status"><small class="customer-label">Status</small><button type="button" class="customer-status" data-customer-status-open="'+esc(r.id)+'" aria-haspopup="dialog" aria-controls="customerCaseDialog">'+esc(caseStage(r))+' ↗</button><small>'+(r.trade_in?'Trade In':'')+'</small>'+bankSummary(r)+louRow(r)+'</div><div class="customer-row-follow"><small class="customer-label">Follow-up</small><b>'+esc(r.follow_up_due_at?when(r.follow_up_due_at):day(r.follow_up_at))+'</b><small>'+esc(r.next_action||'Belum ditetapkan')+'</small></div><div class="customer-row-updated"><span>Terakhir Dikemas Kini</span><time datetime="'+esc(r.updated_at||'')+'">'+esc(when(r.updated_at))+'</time><small>Waktu Malaysia</small></div><button class="customer-row-action '+(linkHandoff?'primary':'secondary')+'" type="button" '+(linkHandoff?'data-customer-link-target':'data-customer-open')+'="'+esc(r.id)+'">'+(linkHandoff?'Pautkan '+linkHandoff.ids.length+' Fail':'Lihat Profil')+'</button></article>').join(''):'<div class="empty">Tiada customer dalam tapisan ini. Tukar tapisan atau tempoh.</div>';
@@ -462,10 +465,38 @@ function readSavedLou(id,retry=false){
  }
  return louRead.result;
 }
+async function scanAllLou(){
+ if(!user)return;
+ const generation=epoch,account=user.id,button=$('customerLouScanAll'),status=$('customerLouScanStatus');
+ if(button.disabled)return;
+ button.disabled=true;status.textContent='Mencari surat LOU dalam profil pelanggan…';
+ let processed=0,dated=0,unreadable=0,failed=0;
+ try{
+  const {files}=await request('lou_scan_queue');
+  const today=window.FARIS_INSIGHTS.localDate();
+  for(const item of files){
+   if(generation!==epoch)return;
+   status.textContent='Membaca surat '+(processed+1)+' / '+files.length+'…';
+   try{
+    const found=await readLouDocument(async()=>(await window.FARIS_INBOX_CLIENT.file(item.file_id)).file);
+    if(generation!==epoch)return;
+    const date=found.date&&found.date<=today?found.date:'';
+    await request('save_lou_scan',{account_id:account,data:{file_id:item.file_id,lead_id:item.lead_id,issued_on:date,issued_time:date?found.time:''}});
+    if(date)dated++;else unreadable++;
+   }catch{failed++;}
+   processed++;
+  }
+  if(generation!==epoch)return;
+  status.textContent=files.length?dated+' surat ada tarikh · '+unreadable+' perlu semakan · '+failed+' gagal dibaca.':'Semua surat dengan tarikh yang dapat dibaca sudah dikira.';
+  if(customer)await refreshProfile();else await directory();
+ }catch(error){if(generation===epoch)status.textContent=error.message;}
+ finally{if(generation===epoch)button.disabled=false;}
+}
 function renderLouLetters(){
  const letters=customer.lou_letters||[];
  const first=letters.find(letter=>letter.issued_on);
- if(!first&&!$('customerLouDialog').open){
+ const estimated=customer.lou_estimates?.[0];
+ if(!first&&!estimated&&!$('customerLouDialog').open){
   const unconfirmed=letters.filter(letter=>letter.file_id);
   const likely=likelyLouDocuments(louDocuments(customer));
   if(unconfirmed.length===1)readSavedLou(unconfirmed[0].file_id);
@@ -473,10 +504,11 @@ function renderLouLetters(){
  }
  $('cpLou').disabled=busy||!!letters.length;
  if(letters.length)$('cpLou').checked=true;
- $('customerLouSummary').textContent=first?'Dikira sekali · '+louDateText(first.issued_on,first.issued_time):
+ $('customerLouSummary').textContent=first?'Dikira sekali · '+louDateText(first.issued_on,first.issued_time):estimated?
+  'Tarikh anggaran daripada surat · '+louDateText(estimated.issued_on,estimated.issued_time)+' · Belum disahkan':
   customer.profile.lou_received||letters.length?'LOU direkodkan · Sahkan tarikh terbit untuk kiraan mengikut tempoh.':'Belum ada LOU direkodkan.';
  document.querySelectorAll('[data-lou-open]').forEach(button=>{
-  button.textContent=customer.profile.lou_received&&!letters.length?'Sahkan tarikh LOU':'+ Tambah LOU';
+  button.textContent=(customer.profile.lou_received||estimated)&&!letters.length?'Sahkan tarikh LOU':'+ Tambah LOU';
  });
  $('customerLouList').innerHTML=letters.map(letter=>'<article class="customer-file"><div><b>'+esc(letter.bank_name||'LOU')+'</b><small>'+esc(louDateText(letter.issued_on,letter.issued_time))+'</small>'+
   (letter.uploaded_at?'<small>'+esc((letter.file_name?letter.file_name+' · ':'')+'Dimuat naik '+when(letter.uploaded_at))+'</small>':'')+
@@ -501,6 +533,8 @@ function bindCustomerLou(){
   selection={lead:customer.lead.id,letter,linkedFile:null};
   const choices=louDocuments(customer);
   const likely=likelyLouDocuments(choices);
+  const estimate=!letter?.issued_on&&(letter?customer.lou_estimates?.find(row=>row.file_id===letter.file_id):
+   customer.lou_estimates?.find(row=>choices.some(file=>file.id===row.file_id)));
   existing.replaceChildren(new Option('Pilih surat LOU',''),...choices.map(item=>new Option(item.original_name,item.id)));
   showUpload(!choices.length);
   const names=[...new Set([...(customer.banks||[]).map(item=>item.bank_name),...catalogue.banks.map(([name])=>name)])];
@@ -509,12 +543,17 @@ function bindCustomerLou(){
   const savedSource=$('customerLouSavedSource');
   savedSource.hidden=!letter?.file_id;
   savedSource.textContent=letter?.file_id?'Surat dalam profil · '+(letter.file_name||'LOU'):'';
-  const needsDate=(customer.profile.lou_received||likely.length>0)&&!(customer.lou_letters||[]).some(row=>row.issued_on);
+  const needsDate=(customer.profile.lou_received||likely.length>0||estimate)&&!(customer.lou_letters||[]).some(row=>row.issued_on);
   $('customerLouDialogTitle').textContent=letter?'Edit LOU':needsDate?'Sahkan tarikh LOU':'Tambah LOU';
   date.value=letter?.issued_on||'';time.value=letter?.issued_time?.slice(0,5)||'';bank.value=letter?.bank_name||'';
   retryRead.hidden=!letter?.file_id;save.disabled=false;feedback('');dialog.showModal();
-  if(letter?.file_id&&!letter.issued_on)readExisting();
-  if(!letter&&needsDate&&likely.length===1){
+  if(estimate&&needsDate){
+   if(!letter)existing.value=estimate.file_id;
+   date.value=estimate.issued_on;time.value=estimate.issued_time?.slice(0,5)||'';
+   retryRead.hidden=false;
+   feedback('Tarikh anggaran diambil daripada surat dalam profil. Semak tarikh sebelum simpan.');
+  }else if(letter?.file_id&&!letter.issued_on)readExisting();
+  else if(!letter&&needsDate&&likely.length===1){
    existing.value=likely[0].id;
    readExisting();
   }
@@ -745,6 +784,7 @@ function forgetCustomer(){
 }
 function reset(){
  louRead=null;
+ $('customerLouScanAll').disabled=false;$('customerLouScanStatus').textContent='';
  const createDialog=$('customerCreateDialog');
  if(createDialog.open)createDialog.close();
  $('customerCreateForm').reset();
@@ -956,6 +996,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   $('customersFilterForm').reset();$('customerDateBasis').value='activity';$('customerInsightsPeriod').value='all';insightPreset();directory();
  });
  $('customerInsightReset').addEventListener('click',()=>{$('customersFilterForm').reset();directory()});
+ $('customerLouScanAll').addEventListener('click',scanAllLou);
  $('customerInsightsResult').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-insight-bucket')){$('customersBucket').value=$('customersBucket').value===b.dataset.insightBucket?'':b.dataset.insightBucket}else if(b.hasAttribute('data-insight-model')){$('customersModel').value=b.dataset.insightModel;const v=$('customersVariant');if(![...v.options].some(o=>o.value===b.dataset.insightVariant))v.add(new Option(JSON.parse(b.dataset.insightVariant)||'Varian belum diisi',b.dataset.insightVariant));v.value=b.dataset.insightVariant}else if(b.hasAttribute('data-insight-colour')){$('customersColour').value=b.dataset.insightColour}else if(b.hasAttribute('data-insight-status')){$('customersStatus').value=b.dataset.insightStatus}else return;directory().then(()=>{if(user)$('customerListHeading').scrollIntoView({behavior:'smooth',block:'start'})})});
  $('customerInsightsForm').addEventListener('submit',e=>{e.preventDefault();loadInsights()});
  $('customerInsightsPeriod').addEventListener('change',()=>{if($('customerInsightsPeriod').value!=='custom'){insightPreset();loadInsights()}});

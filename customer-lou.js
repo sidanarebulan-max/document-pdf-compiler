@@ -41,7 +41,7 @@ function timesIn(text){
  }
  return times;
 }
-const issue=/(?:\btarikh\s+(?:dan\s+masa\s+)?(?:terbit(?:an)?|diterbitkan|dikeluarkan|surat)\b|\b(?:date\s+(?:and\s+time\s+)?of\s+issu(?:e|ance)|date\s+issued|issu(?:e|ance|ed)\s+(?:date|on|at)|dated\s+on)\b)/i;
+const issue=/(?:\btarikh\s+(?:dan\s+masa\s+)?(?:terbit(?:an)?|diterbitkan|dikeluarkan|surat|lou)\b|\b(?:date\s+(?:and\s+time\s+)?of\s+issu(?:e|ance)|date\s+(?:issued|of\s+(?:the\s+)?lou)|(?:lou|letter)\s+date|issu(?:e|ance|ed)\s+(?:date|on|at)|dated\s+on)\b)/i;
 const other=/\b(?:upload(?:ed)?|muat\s+naik|print(?:ed|ing)?|cetakan|timestamp|application|permohonan|approval|kelulusan|expir\w*|luput|valid(?:ity)?|tamat|birth|lahir|delivery|serahan|penerimaan|received)\b/i;
 const generic=/^(?:tarikh\s*\/\s*date|date\s*\/\s*tarikh|tarikh|date)\b\s*[:=\u2013-]?/i;
 function readIssued(text){

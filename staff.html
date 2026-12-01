@@ -13,7 +13,7 @@
  <link rel="stylesheet" href="/staff.css?v=customers-v39-20261028">
  <link rel="stylesheet" href="/staff-gallery.css?v=gallery-catalogue-20261111">
  <link rel="stylesheet" href="/customer-workflow.css?v=1">
- <link rel="stylesheet" href="/staff-customers.css?v=lou-review-20261201">
+ <link rel="stylesheet" href="/staff-customers.css?v=lou-estimates-20261201">
  <style>
   .credential{border:1px solid #405e98;background:linear-gradient(135deg,#101d38,#1d3156);border-radius:14px;padding:16px;margin-top:10px}
   .credential strong{display:block;color:#96baff;font-size:10px;letter-spacing:1.5px}
@@ -434,10 +434,11 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
    <button type="submit" class="primary">Lihat insight</button>
   </form>
   <p class="muted small insights-context" id="customerInsightsContext">Memuatkan ringkasan…</p>
-  <details class="insights-definition"><summary>Bagaimana angka ini dikira?</summary><p>Satu pelanggan dikira sekali dalam LOU dan kekal dikira selepas delivery. Jika ada beberapa surat, sistem guna tarikh terbit terawal yang disahkan. Dalam Tarikh aktiviti jualan, LOU ikut tarikh terbit, Dah Delivery ikut tarikh serahan, manakala Pending dan Trade In ikut tarikh lead diterima. Semua tarikh ikut waktu Malaysia. Pelanggan boleh muncul dalam beberapa kotak. Jumlah pelanggan unik dikira sekali. LOU tanpa tarikh tersenarai untuk disemak dan masuk dalam jumlah LOU apabila Semua tarikh dipilih.</p></details>
+  <details class="insights-definition"><summary>Bagaimana angka ini dikira?</summary><p>Satu pelanggan dikira sekali dalam LOU dan kekal dikira selepas delivery. Jika ada beberapa surat, sistem guna tarikh terbit terawal yang disahkan. Dalam Tarikh aktiviti jualan, LOU ikut tarikh terbit, Dah Delivery ikut tarikh serahan, manakala Pending dan Trade In ikut tarikh lead diterima. Semua tarikh ikut waktu Malaysia. Pelanggan boleh muncul dalam beberapa kotak. Jumlah pelanggan unik dikira sekali. Tarikh anggaran daripada surat turut dikira dan dilabel sehingga admin mengesahkannya. LOU tanpa tarikh tersenarai untuk disemak dan masuk dalam jumlah LOU apabila Semua tarikh dipilih.</p></details>
   </details>
   <div class="customer-insight-active" id="customerInsightActive" hidden><p id="customerInsightActiveText" aria-live="polite"></p><button type="button" class="secondary mini" id="customerInsightReset">Buang tapisan pelanggan</button></div>
   <div id="customerInsightsResult" aria-live="polite" aria-busy="false"></div>
+  <div class="customer-lou-review"><button type="button" class="secondary mini" id="customerLouScanAll">Baca semua surat LOU sedia ada</button><p id="customerLouScanStatus" class="muted small" role="status" aria-live="polite"></p></div>
 
  </section>
  <details class="panel customer-reminders" id="customerReminders">
@@ -454,7 +455,7 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
  <select id="customersVariant" aria-label="Tapis varian"><option value="">Semua varian</option></select>
  <select id="customersColour" aria-label="Tapis warna"><option value="">Semua warna</option></select>
  <select id="customersStatus" aria-label="Tapis status"><option value="">Semua status</option></select>
- <select id="customersBucket" aria-label="Tapis kategori dashboard"><option value="">Semua kategori</option><option value="lou">LOU diterbitkan</option><option value="lou_undated">LOU belum sah tarikh</option><option value="delivered">DELIVER</option><option value="pending">PENDING</option><option value="trade_in">TRADE IN</option></select>
+ <select id="customersBucket" aria-label="Tapis kategori dashboard"><option value="">Semua kategori</option><option value="lou">LOU diterbitkan</option><option value="lou_estimated">LOU anggaran</option><option value="lou_undated">LOU tanpa tarikh</option><option value="delivered">DELIVER</option><option value="pending">PENDING</option><option value="trade_in">TRADE IN</option></select>
  <select id="customersStaff" class="hide" aria-label="Tapis staff"><option value="">Semua staff</option></select>
  <select id="customersFollow" aria-label="Tapis tindakan"><option value="">Semua tindakan</option><option value="today">Follow-up hari ini</option><option value="overdue">Terlepas follow-up</option><option value="no_action">Belum ada tindakan pelanggan</option><option value="missing_vehicle">Maklumat kereta belum lengkap</option><option value="mine">Pelanggan saya</option></select>
  <select id="customersBank" aria-label="Tapis bank"><option value="">Semua bank</option></select>
@@ -794,8 +795,8 @@ html[data-theme="light"] .tg-open{background:#126c97;color:#fff!important}
 <script src="/vso-variants.js?v=profile-sync-20261127"></script>
 <script src="/customer-workflow.js?v=customer-phones-20261127"></script>
 <script src="/customer-catalogue.js?v=20261126"></script>
-<script src="/customer-lou.js?v=lou-existing-20261201"></script>
-<script src="/staff-customers.js?v=lou-existing-20261201"></script>
+<script src="/customer-lou.js?v=lou-estimates-20261201"></script>
+<script src="/staff-customers.js?v=lou-estimates-20261201"></script>
 <script src="/staff-inbox.js?v=customer-workflow-v1"></script>
 <script src="/staff-navigation.js?v=customers-v39-20261028"></script>
 <script src="/staff-passcode.js?v=customer-workflow-v1"></script>

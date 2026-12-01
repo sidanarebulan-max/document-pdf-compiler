@@ -24,6 +24,18 @@ async function handler(req:Request){
  if(req.method!=="POST")return json(req,{ok:false,error:"Gunakan POST."},405);
  const a=await account(req);if(!a)return json(req,{ok:false,error:"Sesi tamat. Log masuk semula."},401);
  let b;try{b=await body(req)}catch{return json(req,{ok:false,error:"Permintaan JSON tidak sah atau terlalu besar."},400)}
+ if(b.action==='lou_scan_queue'){
+  const {data,error}=await db.rpc('lead_hub_lou_scan_queue',{_actor:a.id});
+  if(error)throw error;
+  return json(req,{ok:true,files:data});
+ }
+ if(b.action==='save_lou_scan'){
+  if(b.account_id!==a.id)return json(req,{ok:false,error:'Akaun telah berubah. Buka semula bahagian Pelanggan.'},403);
+  let values;try{values=validate(b.action,b.data)}catch(e){return json(req,{ok:false,error:e.message},400)}
+  const {error}=await db.rpc('lead_hub_save_lou_scan',{_actor:a.id,...values});
+  if(error)throw error;
+  return json(req,{ok:true});
+ }
  if(b.action==="create_customer"){
   if(b.account_id!==a.id)return json(req,{ok:false,error:"Akaun telah berubah. Buka semula bahagian Pelanggan."},403);
   let values;try{values=validate(b.action,b.data)}catch(e){return json(req,{ok:false,error:e.message},400)}
