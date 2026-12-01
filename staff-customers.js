@@ -434,9 +434,43 @@ function bindCustomerPhones(){
   }
  });
 }
+let louRead=null;
+function louDocuments(profile){
+ const used=new Set((profile.lou_letters||[]).map(letter=>letter.file_id));
+ return profile.files.filter(item=>!used.has(item.id)&&/\.(pdf|jpe?g|png|webp)$/i.test(item.original_name));
+}
+function likelyLouDocuments(choices){
+ return choices.filter(item=>/(^|[^a-z])l[ ._-]*o[ ._-]*u([^a-z]|$)|letter[ _-]+of[ _-]+undertaking|surat[ _-]+aku[ _-]*janji/i.test(item.original_name));
+}
+function readLouDocument(loadFile){
+ let timer;
+ const reading=(async()=>{
+  const file=await loadFile();
+  if(file.size>20*1048576)throw Error('Fail melebihi 20 MB.');
+  return window.FARIS_CUSTOMER_LOU.detect(file);
+ })();
+ return Promise.race([reading,new Promise((_,reject)=>{
+  timer=setTimeout(()=>reject(Error('Bacaan mengambil masa terlalu lama.')),45000);
+ })]).finally(()=>clearTimeout(timer));
+}
+function readSavedLou(id,retry=false){
+ if(retry||louRead?.epoch!==epoch||louRead.lead!==customer.lead.id||louRead.file!==id){
+  const result=readLouDocument(async()=>(await window.FARIS_INBOX_CLIENT.file(id)).file);
+  louRead={epoch,lead:customer.lead.id,file:id,result};
+  // The same in-flight request can be used when the confirmation dialog opens.
+  void result.catch(()=>{});
+ }
+ return louRead.result;
+}
 function renderLouLetters(){
  const letters=customer.lou_letters||[];
  const first=letters.find(letter=>letter.issued_on);
+ if(!first&&!$('customerLouDialog').open){
+  const unconfirmed=letters.filter(letter=>letter.file_id);
+  const likely=likelyLouDocuments(louDocuments(customer));
+  if(unconfirmed.length===1)readSavedLou(unconfirmed[0].file_id);
+  else if(!unconfirmed.length&&likely.length===1)readSavedLou(likely[0].id);
+ }
  $('cpLou').disabled=busy||!!letters.length;
  if(letters.length)$('cpLou').checked=true;
  $('customerLouSummary').textContent=first?'Dikira sekali · '+louDateText(first.issued_on,first.issued_time):
@@ -452,48 +486,54 @@ function renderLouLetters(){
 function bindCustomerLou(){
  const dialog=$('customerLouDialog'),form=$('customerLouForm'),file=$('customerLouFile'),existing=$('customerLouExisting');
  const date=$('customerLouDate'),time=$('customerLouTime'),bank=$('customerLouBank'),save=$('customerLouSave');
+ const switchSource=$('customerLouSwitchSource'),retryRead=$('customerLouRetryRead');
  let selection,version=0,fieldChanges=0;
  const feedback=(message,error=false)=>{const node=$('customerLouFeedback');node.textContent=message;node.classList.toggle('error',error)};
+ function showUpload(show){
+  $('customerLouUploadLabel').hidden=!show;
+  $('customerLouExistingLabel').hidden=show||existing.options.length<2;
+  switchSource.hidden=existing.options.length<2;
+  switchSource.textContent=show?'Guna surat dalam profil':'Muat naik surat baharu';
+ }
  function openLou(letter){
   if(!customer||busy||dialog.open)return;
   form.reset();version++;fieldChanges=0;
   selection={lead:customer.lead.id,letter,linkedFile:null};
-  const used=new Set((customer.lou_letters||[]).map(x=>x.file_id));
-  const choices=customer.files.filter(item=>!used.has(item.id)&&/\.(pdf|jpe?g|png|webp)$/i.test(item.original_name));
-  const likely=choices.filter(item=>/(^|[^a-z])l[ ._-]*o[ ._-]*u([^a-z]|$)|letter[ _-]+of[ _-]+undertaking|surat[ _-]+aku[ _-]*janji/i.test(item.original_name));
-  existing.replaceChildren(new Option('Pilih dokumen',''),...choices.map(item=>new Option(item.original_name,item.id)));
-  $('customerLouExistingLabel').hidden=!choices.length;
+  const choices=louDocuments(customer);
+  const likely=likelyLouDocuments(choices);
+  existing.replaceChildren(new Option('Pilih surat LOU',''),...choices.map(item=>new Option(item.original_name,item.id)));
+  showUpload(!choices.length);
   const names=[...new Set([...(customer.banks||[]).map(item=>item.bank_name),...catalogue.banks.map(([name])=>name)])];
   $('customerLouBankChoices').replaceChildren(...names.map(name=>new Option(name,name)));
   $('customerLouFileOptions').hidden=!!letter;
-  const needsDate=customer.profile.lou_received&&!(customer.lou_letters||[]).some(row=>row.issued_on);
+  const savedSource=$('customerLouSavedSource');
+  savedSource.hidden=!letter?.file_id;
+  savedSource.textContent=letter?.file_id?'Surat dalam profil · '+(letter.file_name||'LOU'):'';
+  const needsDate=(customer.profile.lou_received||likely.length>0)&&!(customer.lou_letters||[]).some(row=>row.issued_on);
   $('customerLouDialogTitle').textContent=letter?'Edit LOU':needsDate?'Sahkan tarikh LOU':'Tambah LOU';
   date.value=letter?.issued_on||'';time.value=letter?.issued_time?.slice(0,5)||'';bank.value=letter?.bank_name||'';
-  save.disabled=false;feedback('');dialog.showModal();
+  retryRead.hidden=!letter?.file_id;save.disabled=false;feedback('');dialog.showModal();
+  if(letter?.file_id&&!letter.issued_on)readExisting();
   if(!letter&&needsDate&&likely.length===1){
    existing.value=likely[0].id;
    readExisting();
   }
  }
- async function readFile(source){
+ async function readFile(source,saved){
   if(!selection)return;
   const seq=++version,changes=fieldChanges;
   selection.linkedFile=null;
-  date.value='';time.value='';save.disabled=!!source;
+  if(!selection.letter){date.value='';time.value='';}
+  save.disabled=!!source;retryRead.hidden=true;
   if(!source){feedback('');return;}
-  feedback('Membaca tarikh dan masa terbit pada surat…');
+  feedback(saved?'Membaca tarikh terbit daripada surat dalam profil…':'Membaca tarikh terbit daripada fail baharu…');
   try{
-   const selected=await source();
-   if(selected.size>20*1048576)throw Error('Fail melebihi 20 MB. Pilih fail yang lebih kecil.');
-   let timeout;
-   const detected=await Promise.race([window.FARIS_CUSTOMER_LOU.detect(selected),new Promise((_,reject)=>{
-    timeout=setTimeout(()=>reject(Error('Bacaan mengambil masa terlalu lama.')),45000);
-   })]).finally(()=>clearTimeout(timeout));
+   const detected=await source();
    if(seq!==version||!dialog.open)return;
-   if(changes===fieldChanges){date.value=detected.date;time.value=detected.time;}
+   if(changes===fieldChanges&&detected.date){date.value=detected.date;time.value=detected.time;}
    feedback(detected.ambiguous?'Ada beberapa tarikh atau masa pada surat. Semak dan isi nilai terbit yang betul.':detected.date?
     'Tarikh terbit dikesan. Semak pada surat sebelum simpan.':'Tarikh terbit belum dikesan. Semak surat dan isi jika ada.');
-  }catch(error){if(seq===version&&dialog.open)feedback(error.message+' Isi tarikh dan masa terbit secara manual jika ada.',true);}
+  }catch(error){if(seq===version&&dialog.open){feedback(error.message+' Cuba baca semula atau isi tarikh pada surat.',true);retryRead.hidden=false;}}
   finally{if(seq===version&&dialog.open)save.disabled=false;}
  }
  document.querySelectorAll('[data-lou-open]').forEach(button=>button.addEventListener('click',()=>openLou()));
@@ -502,9 +542,19 @@ function bindCustomerLou(){
   if(edit){const letter=customer?.lou_letters?.find(row=>row.id===edit.dataset.louEdit);if(letter)openLou(letter);}
   if(view&&!busy)preview(view.dataset.louPreview);
  });
- file.addEventListener('change',()=>{existing.value='';const picked=file.files[0];void readFile(picked?()=>picked:null);});
- function readExisting(){file.value='';const id=existing.value;void readFile(id?async()=>(await window.FARIS_INBOX_CLIENT.file(id)).file:null);}
- existing.addEventListener('change',readExisting);
+ function readUpload(){existing.value='';const picked=file.files[0];void readFile(picked?()=>readLouDocument(()=>picked):null);}
+ file.addEventListener('change',readUpload);
+ function readExisting(retry=false){
+  file.value='';const id=selection?.letter?.file_id||existing.value;
+  void readFile(id?()=>readSavedLou(id,retry):null,true);
+ }
+ existing.addEventListener('change',()=>readExisting());
+ switchSource.addEventListener('click',()=>{
+  const upload=$('customerLouUploadLabel').hidden;
+  showUpload(upload);
+  if(upload)readUpload();else readExisting();
+ });
+ retryRead.addEventListener('click',()=>{if(file.files.length)readUpload();else readExisting(true);});
  for(const field of [date,time])field.addEventListener('input',()=>{fieldChanges++;save.disabled=false;});
  $('customerLouClose').addEventListener('click',()=>{if(!busy)dialog.close()});
  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
@@ -686,6 +736,7 @@ function saveFile(file){const url=URL.createObjectURL(file),a=document.createEle
 async function download(id,button){const gen=epoch;button.disabled=true;try{const d=await window.FARIS_INBOX_CLIENT.file(id);if(gen===epoch)saveFile(d.file)}catch(e){if(gen===epoch)notice(e.message,true)}finally{button.disabled=false}}
 function compiler(){if(!customer||!selected.size||busy)return;const files=customer.files.filter(f=>selected.has(f.id));if(files.length>30||files.reduce((n,f)=>n+f.byte_size,0)>80*1048576)return notice('Pilih maksimum 30 fail dan 80 MB sekali untuk Compiler.',true);sessionStorage.setItem('faris_inbox_compiler_v1',JSON.stringify({ids:[...selected],account_id:user.id,created_at:Date.now()}));leaveForTool('COMPILER','&inbox=1')}
 function forgetCustomer(){
+ louRead=null;
  sharedFlow?.close();sharedFlow=null;
  opening++;customer=null;dirty=false;selected.clear();resetHistory();
  for(const id of ['customerPreview','customerInboxDialog','customerCaseDialog','customerBankDialog','customerActionDialog','customerPhoneDialog','customerLouDialog'])if($(id).open)$(id).close();clearPreview();
@@ -693,6 +744,7 @@ function forgetCustomer(){
  $('customerProfileForm').reset();$('customerCaseForm').reset();$('customerCaseFeedback').textContent='';$('customerNoteForm').reset();$('customerWhatsapp').removeAttribute('href');$('customerDetail').classList.add('hide');$('customersDirectory').classList.remove('hide');directory();
 }
 function reset(){
+ louRead=null;
  const createDialog=$('customerCreateDialog');
  if(createDialog.open)createDialog.close();
  $('customerCreateForm').reset();
@@ -915,7 +967,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  document.addEventListener('click',e=>{const b=e.target.closest('[data-customer-open]');if(b)openLinkedCustomer(b)});
  $('customersFilterForm').addEventListener('submit',e=>{e.preventDefault();directory()});for(const id of ['customersStatus','customersVariant','customersColour','customersBucket','customersStaff'])$(id).addEventListener('change',()=>directory());$('customersModel').addEventListener('change',()=>{$('customersVariant').value='';$('customersColour').value='';directory()});$('customersMore').addEventListener('click',()=>directory(true));
  $('customersRefresh').addEventListener('click',async()=>{if(busy)return;try{if(customer){if((dirty||sharedFlow?.dirty)&&!confirm('Buang perubahan belum disimpan dan refresh profil?'))return;sharedFlow?.close();sharedFlow=null;await refreshProfile(true);attachSharedProfile()}else await directory()}catch(e){notice(e.message,true)}});
- $('customerBack').addEventListener('click',async()=>{if(busy||dirty&&!confirm('Tinggalkan perubahan profil yang belum disimpan?'))return;try{await sharedFlow?.flush()}catch(error){notice(error.message,true);return}sharedFlow?.close();sharedFlow=null;opening++;customer=null;dirty=false;resetHistory();$('customerDetail').classList.add('hide');$('customersDirectory').classList.remove('hide');directory()});
+ $('customerBack').addEventListener('click',async()=>{if(busy||dirty&&!confirm('Tinggalkan perubahan profil yang belum disimpan?'))return;try{await sharedFlow?.flush()}catch(error){notice(error.message,true);return}sharedFlow?.close();sharedFlow=null;opening++;customer=null;louRead=null;dirty=false;resetHistory();$('customerDetail').classList.add('hide');$('customersDirectory').classList.remove('hide');directory()});
  $('customersLinkCancel').addEventListener('click',()=>{linkHandoff=null;renderDirectory()});
  $('customersList').addEventListener('click',async e=>{const b=e.target.closest('[data-customer-link-target]');if(!b||!linkHandoff||busy)return;const handoff=linkHandoff,gen=epoch;b.disabled=true;busy=true;try{await mutate('link_files',{ids:handoff.ids,party:handoff.party,category:handoff.category},b.dataset.customerLinkTarget);if(gen!==epoch)return;linkHandoff=null;$('customersLinkBanner').classList.add('hide');busy=false;await open(b.dataset.customerLinkTarget);showTab('documents');notice('Fail telah dipautkan kepada profil customer.');window.FARIS_INBOX?.onShow?.()}catch(err){if(gen===epoch)notice(err.message,true)}finally{if(gen===epoch){busy=false;b.disabled=false}}});
  document.querySelectorAll('[data-customer-tab]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.customerTab)));

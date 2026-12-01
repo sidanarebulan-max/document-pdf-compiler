@@ -9,6 +9,7 @@ test('Reads labelled issue dates and Malaysia times while rejecting upload and e
   ['Tarikh surat\n 29 Februari 2028','2028-02-29',''],
   ['Date: 30 November 2026\nIssued on 1st December 2026 12.05 a.m.','2026-12-01','00:05'],
   ['Issue date: December 1st, 2026 12:05 PM','2026-12-01','12:05'],
+  ['Date issued: 30/11/2026\nDate received: 01/12/2026','2026-11-30',''],
   ['Upload date: 01/12/2026 9:10 AM\nPrinted date: 01/12/2026','',''],
   ['Tarikh terbit: 29/02/2026','',''],
   ['Date: 2026-12-01\nTime printed: 09:30','2026-12-01','']
