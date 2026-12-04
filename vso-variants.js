@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-// Source: supplied VSO.zip and subsequent PHEV reference PDFs, stripped of customer details. Prices are document examples, not verified live quotes.
+// Sources: customer-free VSO reference PDFs; S70 RS prices/insurance from Faris Calculator, checked 4 December 2026.
 const list = Object.freeze([
   {
     "id": "EMAS5_PRIME_2026",
@@ -134,6 +134,42 @@ const list = Object.freeze([
       "gst": 0
     },
     "source": "VSO - PHEV Premium Plus.pdf"
+  },
+  {
+    "id": "S70_RS_PREMIUM_2027",
+    "display": "Proton S70 RS 1.5TD Premium — 2027",
+    "model": "S70 RS 1.5TD Premium",
+    "family": "S70",
+    "grade": "RS 1.5TD Premium",
+    "aliases": ["S70 RS Premium"],
+    "year": 2027,
+    "baseOtr": 83800,
+    "baseNet": 80800,
+    "fees": {
+      "handling": null, "plate": null, "registration": null,
+      "roadTax": null, "claim": null, "insurance": 3000,
+      "accessory": null, "gst": null
+    },
+    "source": "Faris Calculator — 4 Disember 2026",
+    "priceNote": "Harga dan insurans mengikut Faris Calculator. Pecahan caj lain tidak diberikan oleh calculator dan tidak ditambah secara berasingan."
+  },
+  {
+    "id": "S70_RS_SPORTLINE_2027",
+    "display": "Proton S70 RS 1.5TD Sportline — 2027",
+    "model": "S70 RS 1.5TD Sportline",
+    "family": "S70",
+    "grade": "RS 1.5TD Sportline",
+    "aliases": ["S70 RS Sportline"],
+    "year": 2027,
+    "baseOtr": 88000,
+    "baseNet": 84800,
+    "fees": {
+      "handling": null, "plate": null, "registration": null,
+      "roadTax": null, "claim": null, "insurance": 3200,
+      "accessory": null, "gst": null
+    },
+    "source": "Faris Calculator — 4 Disember 2026",
+    "priceNote": "Harga dan insurans mengikut Faris Calculator. Pecahan caj lain tidak diberikan oleh calculator dan tidak ditambah secara berasingan."
   }
 ].map(v=>Object.freeze({...v,fees:Object.freeze(v.fees)})));
 const byId=Object.fromEntries(list.map(v=>[v.id,v]));
@@ -160,15 +196,15 @@ const present=(result,placement='NET',insurance)=>{
 const norm=value=>String(value??'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const vehicleVariants=list.map(v=>({
  ...v,
- family:v.id.startsWith('EMAS5')?'e.MAS 5':v.id.includes('PHEV')?'e.MAS 7 PHEV':'e.MAS 7 EV',
- grade:v.model.match(/(Premium Plus|Premium|Prime)$/i)?.[0]||''
+ family:v.family||(v.id.startsWith('EMAS5')?'e.MAS 5':v.id.includes('PHEV')?'e.MAS 7 PHEV':'e.MAS 7 EV'),
+ grade:v.grade||v.model.match(/(Premium Plus|Premium|Prime)$/i)?.[0]||''
 }));
 function match(model,grade=''){
  const name=norm(model).replace(/^proton/,'').replace(/20[0-9]{2}$/,'');
  const family=name==='emas7'?'emas7ev':name;
  return vehicleVariants.find(v=>
   norm(v.family)===family&&norm(v.grade)===norm(grade) ||
-  (norm(v.model)===name||norm(v.family+v.grade)===name)&&(!grade||norm(v.grade)===norm(grade))
+  [v.model,v.family+v.grade,...(v.aliases||[])].some(alias=>norm(alias)===name)&&(!grade||norm(v.grade)===norm(grade))
  );
 }
 function customerQuote(previous,patch){

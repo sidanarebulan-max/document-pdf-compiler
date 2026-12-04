@@ -154,7 +154,10 @@ const VARIANTS:{[k:string]:{label:string;base:number;fees:number;year:string}}={
  EMAS7_PREMIUM_PLUS_2026:{label:"e.MAS 7 Premium Plus",base:129659,fees:4487,year:"2026"},
  EMAS7_PHEV_PRIME_2026:{label:"e.MAS 7 PHEV Prime",base:113611,fees:4181,year:"2026"},
  EMAS7_PHEV_PREMIUM_2026:{label:"e.MAS 7 PHEV Premium",base:127995,fees:4565,year:"2026"},
- EMAS7_PHEV_PREMIUM_PLUS_2026:{label:"e.MAS 7 PHEV Premium Plus",base:134159,fees:4929,year:"2026"}
+ EMAS7_PHEV_PREMIUM_PLUS_2026:{label:"e.MAS 7 PHEV Premium Plus",base:134159,fees:4929,year:"2026"},
+ // Faris Calculator, 4 December 2026: insurance only; other charges are already included in selling price.
+ S70_RS_PREMIUM_2027:{label:"S70 RS 1.5TD Premium",base:83800,fees:3000,year:"2027"},
+ S70_RS_SPORTLINE_2027:{label:"S70 RS 1.5TD Sportline",base:88000,fees:3200,year:"2027"}
 };
 function categoryByName(name:string,party:string){
  const v=name.toLowerCase().replace(/[_-]/g," ");

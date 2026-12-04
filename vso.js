@@ -192,7 +192,7 @@
       E('vsoEquation').textContent=`Loan ${currency(v.loan)} ≤ had ${currency(v.loanLimit)} → OTR kekal pada Anchor ${currency(v.anchorPrice)} · OTR − caj ${currency(v.feeTotal)} = ${currency(v.net)}`;
     }
     if(v.placement==='ACCESSORIES')E('vsoEquation').textContent=`OTR ${currency(v.otr)} = Govt. Approved ${currency(v.net)} + lebihan Inclusive Accessories ${currency(v.accessoriesExcess)} + caj ${currency(v.feeTotal)}. Formula OTR dan loan kekal sama.`;
-    E('vsoNotice').textContent=`Anchor dan caj mengikut PDF contoh ${v.variant.model}. OTR dibundarkan kepada sen terdekat; semak butiran sebelum pengesahan pengedar.`;
+    E('vsoNotice').textContent=v.variant.priceNote||`Anchor dan caj mengikut PDF contoh ${v.variant.model}. OTR dibundarkan kepada sen terdekat; semak butiran sebelum pengesahan pengedar.`;
     lastBuild=null;lastFilename='';
     resize();
   }

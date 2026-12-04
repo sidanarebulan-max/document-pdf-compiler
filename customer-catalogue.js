@@ -21,7 +21,7 @@
    variants:['1.5 Standard','1.5 Executive','1.5 Premium'],
    colours:['Marine Blue','Space Grey','Ruby Red','Armour Silver','Snow White']},
   {model:'Proton S70',name:'Proton S70',
-   variants:['1.5 Lite','1.5 Prime','1.5TD Premium','1.5TD Flagship','1.5TD Flagship X'],
+   variants:['1.5 Lite','1.5 Prime','1.5TD Premium','1.5TD Flagship','1.5TD Flagship X','RS 1.5TD Premium','RS 1.5TD Sportline'],
    colours:['Quartz Black','Space Grey','Snow White','Marine Blue','Armour Silver']},
   {model:'Proton X50',name:'Proton X50',
    variants:['1.5TD Executive','1.5TD Premium','1.5TD Flagship'],

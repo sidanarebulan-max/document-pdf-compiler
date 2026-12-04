@@ -21,5 +21,5 @@ const ctx={window:{}};vm.runInNewContext(fs.readFileSync(base+'vso-variants.js',
  }
  }
  const example=api.present(api.calculate(72800),'ACCESSORIES');assert.equal(example.otr,80888.89);assert.equal(example.net,72092);assert.equal(example.accessoriesExcess,5088.89);
- console.log('PASS: 56 PDFs, 7 variants, both modes, below/at/above threshold, same OTR/loan/fees, exact totals, separate Accessory Package, default and toggle-back preserved');
+ console.log('PASS: '+api.list.length*8+' PDFs, '+api.list.length+' variants, both modes, below/at/above threshold, same OTR/loan/fees, exact totals, separate Accessory Package, default and toggle-back preserved');
 })().catch(e=>{console.error(e);process.exit(1)});

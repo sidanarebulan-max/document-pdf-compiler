@@ -50,5 +50,5 @@ const PDFLib=require('pdf-lib'),fontkit=require('../assets/vendor/fontkit-1.1.1.
  assert.equal(core.dateInMalaysia(new Date('2026-10-28T23:59:59Z')),'29/10/2026');
  assert.doesNotMatch(fs.readFileSync('vso-exact.js','utf8'),/toDataURL|embedJpg|embedPng|indexedDB|vso-master-variants-blank/);
  assert.doesNotMatch(fs.readFileSync('vso.js','utf8'),/toDataURL|embedJpg/);
- console.log('PASS Word VSO: '+builds+' real PDFs; 7 variants + 90% price boundary, native text, no page raster, exact A4, bounded fields, complete long address, dates and validation.');console.log('QA PDFs: '+out);
+ console.log('PASS Word VSO: '+builds+' real PDFs; '+variants.list.length+' variants + 90% price boundary, native text, no page raster, exact A4, bounded fields, complete long address, dates and validation.');console.log('QA PDFs: '+out);
 })().catch(e=>{console.error(e);process.exitCode=1});
