@@ -298,7 +298,7 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
   await page.locator('#customerStatusBadge').click();await page.locator('#customerCaseStatus').selectOption(status);await page.locator('#customerCaseSave').click();
   await page.waitForFunction(()=>!document.getElementById('customerCaseDialog').open);
   assert.equal(await page.locator('#customerStatusBadge').innerText(),label);
-  assert.equal(await page.locator('#customerSummaryTimer time').isVisible(),true);
+  await page.locator('#customerSummaryTimer time').waitFor();
   await page.locator('#customerBack').click();await page.locator('#customersList .customer-name-open').waitFor();
   assert.match(await page.locator('#customersList .customer-status').innerText(),new RegExp(label));
   assert.equal(await page.locator('#customersList .customer-row-staff').count(),0);
