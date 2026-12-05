@@ -1,7 +1,7 @@
 -- One private sales profile per existing (phone-unique) Lead Hub customer.
 create table public.lead_hub_customer_profiles (
  lead_id uuid primary key references public.lead_hub_leads(id) on delete cascade,
- sales_status text not null default 'new' check(sales_status in ('new','contacted','interested','documents','bank_submitted','approved','delivery','delivered','on_hold','cancelled')),
+ sales_status text not null default 'new' check(sales_status in ('new','contacted','interested','documents','documents_received','bank_submitted','approved','delivery','delivered','on_hold','cancelled')),
  variant text not null default '' check(char_length(variant)<=120),
  next_action text not null default '' check(char_length(next_action)<=500),
  closure_reason text not null default '' check(char_length(closure_reason)<=1000),

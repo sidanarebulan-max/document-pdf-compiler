@@ -11,6 +11,7 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  const customer={lead:{id:leadId,customer_name:'Customer Ujian',phone_e164:'60100000111',model:'e.MAS 5',source:'Browser Test',stage:'claimed',notes:'Catatan WhatsApp asal',consent_confirmed:true,assigned_id:user.id,follow_up_at:null,created_at:'2026-10-28T01:00:00Z',updated_at:'2026-10-28T01:00:00Z'},profile:{lead_id:leadId,sales_status:'new',variant:'Premium',colour:'White',lou_received:false,trade_in:false,next_action:'',closure_reason:'',guarantor_required:false,booking_status:'none',booking_amount:null,selling_price:null,deposit:null,loan_amount:null,revision:0},staff:user,files:[],banks:[],checklist:[],notes:[]};
  const {validate}=await import('../supabase/functions/lead-hub-customers/validation.mjs');
  let manualCustomer,createCalls=0,consentCalls=0,pmCalls=0,louUploads=0,louReads=0;
+ const salesMarks=[];
  const loanMark=new Date(Date.now()-((4*24+2)*60+10)*60000).toISOString();
  const legacyId='60000000-0000-4000-8000-000000000001';
  const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1400,height:1000},isMobile:mobile,hasTouch:mobile,acceptDownloads:true});await ctx.addInitScript(()=>localStorage.setItem('faris_lead_hub_session_v2','customer-fixture-session'));
@@ -108,14 +109,21 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
       uploaded_at:doc?.created_at,file_name:doc?.original_name,updated_at:'2026-12-03T04:00:00Z'});
      records.sort((a,b)=>(a.issued_on||'9999').localeCompare(b.issued_on||'9999'));
      customer.profile.lou_received=true;
+     salesMarks.push({marked_at:new Date().toISOString(),lou_received:true});
      result={ok:true};
     }
     else if(b.action==='get'||b.action==='shared_profile')result={ok:true,customer:b.lead_id===manualId?manualCustomer:customer,account_id:user.id};
     else if(b.action==='timeline')result={ok:true,events,next_offset:null};
+    else if(b.action==='sales_timeline')result={ok:true,events:b.lead_id===leadId?salesMarks:[]};
     else if(b.action==='unlinked_files')result={ok:true,files:allFiles.filter(f=>!f.customer_id),total:allFiles.filter(f=>!f.customer_id).length,next_offset:null};
     else{
      const d=b.data,before=structuredClone(customer.profile);tick++;
      if(b.action==='save_profile'){Object.assign(customer.profile,d,{revision:customer.profile.revision+1});Object.assign(customer.lead,{customer_name:d.customer_name,model:d.model,follow_up_at:d.follow_up_at,updated_at:'2026-10-28T01:00:'+String(tick).padStart(2,'0')+'Z'})}
+     if(b.action==='save_profile'){
+      const sales_status=before.sales_status!==customer.profile.sales_status?customer.profile.sales_status:null;
+      const lou_received=before.lou_received!==customer.profile.lou_received?customer.profile.lou_received:null;
+      if(sales_status||lou_received!==null)salesMarks.push({marked_at:new Date().toISOString(),sales_status,lou_received});
+     }
      if(b.action==='add_note')customer.notes.unshift({id:'note-'+tick,actor_name:user.display_name,actor_code:user.staff_code,created_at:'2026-10-28T01:10:00Z',details:{note:d.note}});
      if(b.action==='save_bank'){if(d.id)Object.assign(customer.banks.find(x=>x.id===d.id),d);else customer.banks.push({...d,id:'20000000-0000-4000-8000-000000000001'})}
      if(b.action==='delete_bank')customer.banks=customer.banks.filter(x=>x.id!==d.id);
@@ -220,7 +228,27 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  await page.locator('#customerBankForm button[type="submit"]').click();
  await page.locator('#customerBankList').getByText('CIMB Islamic Bank Berhad',{exact:true}).waitFor();
  assert.equal(await page.locator('[data-customer-tab]').count(),4);assert.equal(await page.locator('[data-customer-panel="summary"] #customerNoteForm').count(),1);
- await page.locator('[data-customer-tab="documents"]').click();assert.equal(await page.locator('.customer-checklist-group').count(),0);await page.locator('#customerStatusBadge').click();await page.locator('#customerCaseStatus').selectOption('on_hold');assert.equal(await page.locator('#customerCaseReason').getAttribute('required'),'');await page.locator('#customerCaseCancel').click();assert.equal(await page.locator('#customerStatusBadge').innerText(),'Mengumpul dokumen');await page.locator('#customerStatusBadge').click();await page.locator('#customerCaseStatus').selectOption('bank_submitted');await page.locator('#customerCaseLou').uncheck();await page.locator('#customerCaseSave').click();await page.waitForFunction(()=>!document.getElementById('customerCaseDialog').open);assert.equal(await page.locator('#customerStatusBadge').innerText(),'Permohonan bank');
+ await page.locator('[data-customer-tab="documents"]').click();assert.equal(await page.locator('.customer-checklist-group').count(),0);await page.locator('#customerStatusBadge').click();await page.locator('#customerCaseStatus').selectOption('on_hold');assert.equal(await page.locator('#customerCaseReason').getAttribute('required'),'');await page.locator('#customerCaseCancel').click();assert.equal(await page.locator('#customerStatusBadge').innerText(),'Mengumpul dokumen');await page.locator('#customerStatusBadge').click();
+ await page.locator('#customerCaseStatus').selectOption('documents_received');
+ await page.locator('#customerCaseLou').uncheck();
+ await page.locator('#customerCaseSave').click();
+ await page.locator('#customerCaseDialog').waitFor({state:'hidden'});
+ const profileClock=page.locator('#customerTimelineDuration');
+ await page.waitForFunction(()=>document.getElementById('customerTimelinePosition').textContent==='Dokumen diterima'&&
+  !!document.getElementById('customerTimelineDuration').dataset.startedAt);
+ const documentsStart=await profileClock.getAttribute('data-started-at');
+ const initialClock=await profileClock.textContent();
+ await page.waitForFunction(value=>document.getElementById('customerTimelineDuration').textContent!==value,initialClock);
+ await page.locator('#customerStatusBadge').click();
+ await page.locator('#customerCaseStatus').selectOption('bank_submitted');
+ await page.locator('#customerCaseSave').click();
+ await page.locator('#customerCaseDialog').waitFor({state:'hidden'});
+ assert.equal(await page.locator('#customerStatusBadge').innerText(),'Permohonan bank');
+ await page.waitForFunction(previous=>document.getElementById('customerTimelinePosition').textContent==='Submit bank'&&
+  !!document.getElementById('customerTimelineDuration').dataset.startedAt&&
+  document.getElementById('customerTimelineDuration').dataset.startedAt!==previous,documentsStart);
+ const bankStart=await profileClock.getAttribute('data-started-at');
+ assert.match(await page.locator('#customerTimelineDateList').textContent(),/Dokumen diterima.*00:00:/);
  await page.locator('#customerBack').click();
  const waiting=page.locator('#customerLoansWaiting');
  await waiting.getByText('4 hari 2 jam',{exact:true}).waitFor();
@@ -230,10 +258,14 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  await waiting.getByText('4 hari 2 jam',{exact:true}).waitFor();
  assert.equal(await marked.getAttribute('datetime'),loanMark);
  await waiting.getByRole('button',{name:'Customer Ujian',exact:true}).click();
+ await page.waitForFunction(start=>document.getElementById('customerTimelineDuration').dataset.startedAt===start,bankStart);
  await page.locator('#customerStatusBadge').click();
  await page.locator('#customerCaseLou').check();
  await page.locator('#customerCaseSave').click();
  await page.locator('#customerCaseDialog').waitFor({state:'hidden'});
+ await page.waitForFunction(previous=>document.getElementById('customerTimelinePosition').textContent==='LOU diterima'&&
+  !!document.getElementById('customerTimelineDuration').dataset.startedAt&&
+  document.getElementById('customerTimelineDuration').dataset.startedAt!==previous,bankStart);
  await page.locator('#customerBack').click();
  await waiting.getByText('Tiada loan bertanda yang masih menunggu LOU.',{exact:true}).waitFor();
  await page.locator('#customersList .customer-name-open').click();

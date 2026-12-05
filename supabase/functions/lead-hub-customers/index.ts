@@ -111,6 +111,11 @@ async function handler(req:Request){
   return json(req,{ok:true,customers:data,total:count||0,next_offset:offset+(data?.length||0)<(count||0)?offset+(data?.length||0):null,staff,models});
  }
  if(!isId(b.lead_id))return json(req,{ok:false,error:"Customer tidak sah."},400);
+ if(b.action==='sales_timeline'){
+  const {data,error}=await db.rpc('lead_hub_customer_sales_timeline',{_actor:a.id,_lead:b.lead_id});
+  if(error)throw error;
+  return json(req,{ok:true,events:data});
+ }
  if(b.action==="record_whatsapp_consent"){
   if(b.account_id!==a.id)return json(req,{ok:false,error:"Akaun telah berubah. Buka semula bahagian Pelanggan."},403);
   let values;try{values=validate(b.action,b.data)}catch(e){return json(req,{ok:false,error:e.message},400)}
