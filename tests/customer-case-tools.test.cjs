@@ -3,8 +3,8 @@ const src=fs.readFileSync('staff-customers.js','utf8');
 function fixture(){
  const nodes=new Map(),node=id=>{if(!nodes.has(id))nodes.set(id,{value:'',checked:false,textContent:'',dataset:{},required:false,options:[],showModal(){this.shown=true},scrollIntoView(){this.scrolled=true}});return nodes.get(id)};
  const saved={customer_name:'Customer',model:'e.MAS 5',variant:'Premium',colour:'White',sales_status:'documents',booking_status:'paid',booking_amount:'100',deposit:'5000',selling_price:'75800',loan_amount:'60000',guarantor_required:true,lou_received:false,trade_in:false,closure_reason:'',expected_revision:7,expected_lead_updated_at:'2026-10-30T01:00:00Z'};
- const ctx={esc:s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),when:()=> '30/10/2026',day:v=>v,$:node,STATUSES:{documents:'Mengumpul dokumen',approved:'Loan Lulus – Tunggu Delivery',delivery:'Persiapan Delivery',delivered:'Dah Delivery',on_hold:'Tangguh',cancelled:'Tidak diteruskan'},PARTIES:{HIRER:'Pemohon',GUARANTOR:'Penjamin',REBATE:'Rebate'},profileValues:()=>({...saved}),notice:t=>node('notice').textContent=t,showTab:t=>node('tab').value=t,document:{querySelectorAll:()=>[]}};
- vm.createContext(ctx);vm.runInContext("let selected=new Set(),customer={files:[],profile:{sales_status:'documents',lou_received:false,trade_in:false,closure_reason:''}},busy=false,dirty=false;"+src.slice(src.indexOf('function louDateText('),src.indexOf('function louRow('))+src.slice(src.indexOf('function caseStage('),src.indexOf('function renderProfile('))+";globalThis.markup=referenceFilesMarkup;globalThis.show=openCaseStatus;globalThis.values=caseStatusValues;globalThis.reason=caseReasonRequired;globalThis.stage=caseStage;globalThis.timeline=(profile,lead={},dates=new Map(),letters=[])=>renderSalesTimeline(profile,lead,dates,letters);globalThis.recordSalesDates=recordSalesDates;globalThis.makeDirty=()=>{dirty=true};",ctx);
+ const ctx={esc:s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),when:()=> '30/10/2026',day:v=>v,$:node,STATUSES:{new:'Lead baharu',contacted:'Dihubungi',interested:'Berminat',documents:'Mengumpul dokumen',documents_received:'Dokumen diterima',bank_submitted:'Permohonan bank',approved:'Loan Lulus – Tunggu Delivery',delivery:'Persiapan Delivery',delivered:'Dah Delivery',on_hold:'Tangguh',cancelled:'Tidak diteruskan'},PARTIES:{HIRER:'Pemohon',GUARANTOR:'Penjamin',REBATE:'Rebate'},profileValues:()=>({...saved}),notice:t=>node('notice').textContent=t,showTab:t=>node('tab').value=t,document:{querySelectorAll:()=>[]}};
+ vm.createContext(ctx);vm.runInContext("let selected=new Set(),customer={files:[],profile:{sales_status:'documents',lou_received:false,trade_in:false,closure_reason:''}},busy=false,dirty=false;"+src.slice(src.indexOf('function louDateText('),src.indexOf('function louRow('))+src.slice(src.indexOf('function caseStage('),src.indexOf('function renderProfile('))+";globalThis.markup=referenceFilesMarkup;globalThis.show=openCaseStatus;globalThis.values=caseStatusValues;globalThis.reason=caseReasonRequired;globalThis.stage=caseStage;globalThis.timeline=(profile,lead={},events=[],letters=[])=>renderSalesTimeline(profile,lead,events,letters);globalThis.salesTimeline=salesTimeline;globalThis.tick=updateSalesClock;globalThis.salesDuration=salesDuration;globalThis.makeDirty=()=>{dirty=true};",ctx);
  return {ctx,node,saved};
 }
 test('A case with no attachments can open the status editor',()=>{
@@ -24,74 +24,69 @@ test('Case stage distinguishes LOU, delivery and inactive cases',()=>{
  assert.equal(ctx.stage({sales_status:'delivery',lou_received:true}),'Persiapan Delivery');
 });
 
-test('Timeline uses recorded status transitions, Malaysia time and actual delivery dates',()=>{
- const {ctx,node}=fixture(),dates=new Map();
- const event=(created_at,before,after,event_type='profile_updated')=>({created_at,event_type,details:{before,after}});
- ctx.recordSalesDates(dates,[
-  event('2026-11-27T01:00:00Z',{sales_status:'documents'},{sales_status:'documents'}),
-  event('2026-11-26T17:30:00Z',{sales_status:'interested',lou_received:false},{sales_status:'documents',lou_received:true}),
-  event('2026-11-25T16:00:00Z',{sales_status:'interested'},{sales_status:'documents'},'status_updated'),
-  event('2026-11-25T00:00:00Z',{sales_status:'interested'},{sales_status:'documents'}),
- ]);
- const steps=node('customerTimelineSteps'),mobile=node('customerTimelineDateList');
- ctx.timeline({sales_status:'documents',lou_received:true},{created_at:'2026-11-24T12:15:00Z'},dates);
- assert.match(steps.innerHTML,/Lead baharu<\/span><time[^]*?20:15/);
- assert.match(steps.innerHTML,/Dokumen<\/span><time[^]*?27 Nov 2026<\/span> <span>01:30/);
- assert.doesNotMatch(steps.innerHTML,/(Berminat|Permohonan bank)<\/span><time/);
- assert.match(mobile.innerHTML,/Dokumen<\/span><time/);
- assert.match(node('customerTimelineLou').textContent,/Tarikh terbit belum disahkan/);
- ctx.timeline({sales_status:'documents',lou_received:true},{},dates,[{issued_on:'2026-11-23',issued_time:'15:42:00',uploaded_at:'2026-11-26T17:30:00Z'}]);
- assert.match(node('customerTimelineLou').textContent,/2026-11-23 · 15:42 MYT/);
- assert.match(mobile.innerHTML,/LOU diterbitkan[^]*?2026-11-23[^]*?LOU dimuat naik[^]*?01:30/);
- ctx.recordSalesDates(dates,[event('2026-11-28T05:00:00Z',{sales_status:'delivery'},{sales_status:'delivered'})]);
- ctx.timeline({sales_status:'delivered',delivered_at:'2026-11-28T04:15:00Z'},{},dates);
- assert.match(steps.innerHTML,/Dah Delivery<\/span><time[^]*?12:15/);
- assert.doesNotMatch(steps.innerHTML,/13:00/);
+const mark=(marked_at,sales_status=null,lou_received=null)=>({marked_at,sales_status,lou_received});
+const lead={created_at:'2026-11-24T00:00:00Z'};
+const documents='2026-11-25T02:00:00Z';
+const bank='2026-11-26T02:00:00Z';
+const lou='2026-11-26T05:00:00Z';
+const delivery='2026-11-28T05:00:00Z';
+
+test('Saved document and bank statuses keep their elapsed durations and the LOU checkbox starts its own clock',()=>{
+ const {ctx,node}=fixture(),events=[mark(documents,'documents_received'),mark(bank,'bank_submitted'),mark(lou,null,true),
+  mark('2026-11-26T06:00:00Z',null,true)];
+ const profile={sales_status:'bank_submitted',lou_received:true};
+ ctx.timeline(profile,lead,events);
+ assert.equal(node('customerTimelinePosition').textContent,'LOU diterima');
+ assert.equal(node('customerTimelineDuration').dataset.startedAt,lou);
+ assert.match(node('customerTimelineCurrentDate').innerHTML,/26 Nov 2026<\/span> <span>13:00/);
+ assert.match(node('customerTimelineDateList').innerHTML,/Dokumen diterima[^]*?1 hari 00:00:00/);
+ assert.match(node('customerTimelineDateList').innerHTML,/Submit bank[^]*?03:00:00/);
+ ctx.Date=class extends Date{static now(){return Date.parse(lou)+123000}};
+ ctx.tick();
+ assert.equal(node('customerTimelineDuration').textContent,'00:02:03');
+ assert.equal(ctx.salesDuration(documents,Date.parse(bank)-1000),'23:59:59');
 });
 
-test('Timeline finds older transitions and shares the paginated requests with the History tab',async()=>{
- const {ctx,node}=fixture(),offsets=[],rendered=[];
- const event=(sales_status,created_at)=>({event_type:'profile_updated',created_at,details:{before:{sales_status:'new'},after:{sales_status}}});
- node('customerHistoryMore').classList={add(){}};
- ctx.request=async(action,{lead_id,offset})=>{
-  assert.equal(action,'timeline');assert.equal(lead_id,'lead-a');offsets.push(offset);
-  return offset===0?{events:[event('interested','2026-11-26T08:00:00Z')],next_offset:50}:
-   {events:[event('contacted','2026-11-25T08:00:00Z')],next_offset:null};
- };
- ctx.rendered=rendered;
- vm.runInContext("let historyRows=[],historyNext=null,historyLoaded=false,historySeq=0,historyPages=new Map(),salesEventDates=new Map();"+
-  "customer={lead:{id:'lead-a',created_at:'2026-11-24T08:00:00Z'},profile:{sales_status:'interested'}};"+
-  "function renderHistory(){rendered.push(historyRows.length)}"+
-  src.slice(src.indexOf('function resetHistory('),src.indexOf('async function loadPicker('))+
-  ";globalThis.loadDates=loadSalesDates;globalThis.loadHistory=loadHistory;",ctx);
- ctx.resetHistory();
- await Promise.all([ctx.loadDates(),ctx.loadHistory()]);
- assert.deepEqual(offsets,[0,50]);
- assert.match(node('customerTimelineSteps').innerHTML,/Dihubungi<\/span><time[^]*?25 Nov 2026/);
- await ctx.loadHistory(true);
- assert.deepEqual(offsets,[0,50]);
- assert.deepEqual(rendered,[1,2]);
+test('The customer clock stops when delivery is saved and preserves actual delivery and LOU letter dates',()=>{
+ const {ctx,node}=fixture();
+ const events=[mark(documents,'documents_received'),mark(bank,'bank_submitted'),mark(lou,'approved',true),mark(delivery,'delivered')];
+ const profile={sales_status:'delivered',lou_received:true,delivered_at:'2026-11-28T04:15:00Z'};
+ const letters=[{issued_on:'2026-11-26',issued_time:'12:50:00',uploaded_at:'2026-11-27T12:00:00Z'}];
+ ctx.timeline(profile,lead,events,letters);
+ assert.equal(node('customerTimelinePosition').textContent,'Dah Delivery');
+ assert.match(node('customerTimelineCurrentDate').innerHTML,/13:00/);
+ assert.equal(node('customerTimelineDuration').dataset.startedAt,undefined);
+ assert.equal(node('customerTimelineDuration').textContent,'4 hari 05:00:00');
+ ctx.tick();
+ assert.equal(node('customerTimelineDuration').textContent,'4 hari 05:00:00');
+ assert.match(node('customerTimelineLou').textContent,/2026-11-26 · 12:50 MYT/);
+ assert.match(node('customerTimelineDateList').innerHTML,/Tarikh serahan sebenar[^]*?12:15[^]*?LOU diterbitkan[^]*?LOU dimuat naik/);
 });
 
-test('The profile timeline moves with saved status, shows LOU separately and clears progress for stopped cases',()=>{
- const {ctx,node}=fixture(),steps=node('customerTimelineSteps'),position=node('customerTimelinePosition');
- ctx.timeline({sales_status:'documents',lou_received:true});
- assert.equal(position.textContent,'Tahap 4 daripada 8 · Mengumpul dokumen');
- assert.equal(node('customerTimelineLou').hidden,false);
- assert.match(steps.innerHTML,/aria-current="step"[^]*?customer-timeline-label">Dokumen</);
- assert.equal([...steps.innerHTML.matchAll(/data-state="past"/g)].length,3);
+test('Repeated phases retain their own start and end; missing old marks do not get invented',()=>{
+ const {ctx,node}=fixture();
+ const repeated='2026-11-26T09:00:00Z',resubmitted='2026-11-26T10:00:00Z';
+ const events=[mark(documents,'documents_received'),mark(bank,'bank_submitted'),mark(lou,null,true),
+  mark(repeated,'on_hold'),mark(resubmitted,'bank_submitted')];
+ const profile={sales_status:'bank_submitted',lou_received:true};
+ ctx.timeline(profile,lead,events);
+ assert.equal(node('customerTimelinePosition').textContent,'Submit bank');
+ assert.equal(node('customerTimelineDuration').dataset.startedAt,resubmitted);
+ assert.equal(node('customerTimelineDateList').innerHTML.match(/Submit bank/g).length,2);
+ assert.match(node('customerTimelineDateList').innerHTML,/Tangguh[^]*?01:00:00/);
+ ctx.timeline({sales_status:'documents_received'},lead);
+ assert.equal(node('customerTimelineDuration').textContent,'Masa mula belum direkodkan');
+ assert.equal(node('customerTimelineDuration').dataset.startedAt,undefined);
+});
 
- ctx.timeline({sales_status:'delivered'});
- assert.equal(position.textContent,'Tahap 8 daripada 8 · Dah Delivery');
- assert.equal(node('customerTimelineLou').hidden,true);
- assert.doesNotMatch(steps.innerHTML,/data-state="pending"/);
-
- for(const [status,label] of [['on_hold','Tangguh'],['cancelled','Tidak diteruskan']]){
-  ctx.timeline({sales_status:status});
-  assert.equal(node('customerSalesTimeline').dataset.state,status);
-  assert.equal(position.textContent,label);
-  assert.doesNotMatch(steps.innerHTML,/aria-current|data-state="past"/);
- }
+test('Undoing an active LOU mark starts the underlying status at the correction time',()=>{
+ const {ctx,node}=fixture();
+ const corrected='2026-11-26T09:00:00Z';
+ ctx.timeline({sales_status:'bank_submitted',lou_received:false},lead,[
+  mark(bank,'bank_submitted'),mark(lou,null,true),mark(corrected,null,false)]);
+ assert.equal(node('customerTimelinePosition').textContent,'Submit bank');
+ assert.equal(node('customerTimelineDuration').dataset.startedAt,corrected);
+ assert.match(node('customerTimelineDateList').innerHTML,/LOU diterima[^]*?04:00:00/);
 });
 
 test('Reference list includes old and unknown classifications without per-document states',()=>{

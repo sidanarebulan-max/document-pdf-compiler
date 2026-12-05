@@ -1,4 +1,4 @@
-export const STATUSES={new:'Lead baharu',contacted:'Dihubungi',interested:'Berminat',documents:'Mengumpul dokumen',bank_submitted:'Permohonan bank',approved:'Diluluskan',delivery:'Urusan serahan',delivered:'Kereta diserahkan',on_hold:'Tangguh',cancelled:'Tidak diteruskan'};
+export const STATUSES={new:'Lead baharu',contacted:'Dihubungi',interested:'Berminat',documents:'Mengumpul dokumen',documents_received:'Dokumen diterima',bank_submitted:'Permohonan bank',approved:'Diluluskan',delivery:'Urusan serahan',delivered:'Kereta diserahkan',on_hold:'Tangguh',cancelled:'Tidak diteruskan'};
 export const BANK_STATUSES={draft:'Belum dihantar',submitted:'Dihantar ke bank',review:'Dalam semakan',documents:'Bank minta dokumen',approved:'Diluluskan',rejected:'Ditolak',cancelled:'Dibatalkan'};
 export const isId=v=>/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(String(v||''));
 const text=(v,max,label,required=false)=>{const s=String(v??'').trim();if(s.length>max||(required&&!s))throw Error(label+' tidak sah.');return s};

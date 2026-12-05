@@ -2,7 +2,7 @@
 'use strict';
 const ROOT='https://qagsczjxzshjxmmxvkbq.supabase.co/functions/v1/',SESSION='faris_lead_hub_session_v2';
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const STATUSES={new:'Lead baharu',contacted:'Dihubungi',interested:'Berminat',documents:'Mengumpul dokumen',bank_submitted:'Permohonan bank',approved:'Loan Lulus – Tunggu Delivery',delivery:'Persiapan Delivery',delivered:'Dah Delivery',on_hold:'Tangguh',cancelled:'Tidak diteruskan'};
+const STATUSES={new:'Lead baharu',contacted:'Dihubungi',interested:'Berminat',documents:'Mengumpul dokumen',documents_received:'Dokumen diterima',bank_submitted:'Permohonan bank',approved:'Loan Lulus – Tunggu Delivery',delivery:'Persiapan Delivery',delivered:'Dah Delivery',on_hold:'Tangguh',cancelled:'Tidak diteruskan'};
 const BANKS={draft:'Belum dihantar',submitted:'Dihantar ke bank',review:'Dalam semakan',documents:'Bank minta dokumen',approved:'Diluluskan',rejected:'Ditolak',cancelled:'Dibatalkan'};
 const PARTIES={HIRER:'Pemohon',GUARANTOR:'Penjamin',REBATE:'COP Rebate',TRADEIN:'Trade In'},CATS={AUTO:'Semak kategori',VSO:'VSO',IC:'Kad pengenalan',LESEN:'Lesen',PAYSLIP:'Slip gaji',BANK:'Penyata bank',OTHER:'Lain-lain',IC_FRONT:'IC hadapan',IC_BACK:'IC belakang',SURAT_KERJA:'Surat kerja',SIJIL_LAHIR:'Sijil lahir',SIJIL_NIKAH:'Sijil nikah',EAUTO:'E-Auto',GERAN:'Geran kereta'};
 const WA={new:'Belum diambil',claimed:'Sudah diambil',contacted:'Dihubungi',follow_up:'Follow-up',interested:'Berminat',booked:'Booking',not_interested:'Tidak berminat'};
@@ -53,7 +53,7 @@ function attachSharedProfile(){
    customer=latest;
    editRevision=latest.profile.revision;
    editStamp=latest.lead.updated_at;
-   if(changesInHistory)resetHistory();
+   if(changesInHistory)resetHistory(true);
    renderSharedValues(data);
    // Preserve unsaved sales-status fields while refreshing names, figures and dates.
    renderProfile(false);
@@ -88,7 +88,7 @@ async function leaveForTool(tool,suffix=''){
 }
 let historyRows=[],historyNext=null,historyLoaded=false,historySeq=0,linkHandoff=null;
 const historyPages=new Map();
-let salesEventDates=new Map();
+let salesEvents=null;
 let pickerRows=[],pickerNext=null,pickerSelected=new Set(),pickerSeq=0,pickerMeta=null,previewFile=null,previewUrl=null,previewSeq=0;
 const operations=new Map();
 function notice(text,error=false){$('customersNotice').textContent=text;$('customersNotice').classList.remove('hide');$('customersNotice').classList.toggle('error',error)}
@@ -314,21 +314,16 @@ const SALES_STEPS=[
  ['new','Lead baharu'],
  ['contacted','Dihubungi'],
  ['interested','Berminat'],
- ['documents','Dokumen'],
- ['bank_submitted','Permohonan bank'],
+ ['documents','Kumpul dokumen'],
+ ['documents_received','Dokumen diterima'],
+ ['bank_submitted','Submit bank'],
+ ['lou_received','LOU diterima'],
  ['approved','Loan lulus'],
  ['delivery','Persiapan delivery'],
  ['delivered','Dah Delivery']
 ];
 const timelineDate=new Intl.DateTimeFormat('ms-MY',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',year:'numeric'});
 const timelineTime=new Intl.DateTimeFormat('ms-MY',{timeZone:'Asia/Kuala_Lumpur',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-function recordSalesDates(dates,events){
- for(const {event_type,created_at,details} of events){
-  if(event_type!=='profile_updated'||!Number.isFinite(Date.parse(created_at)))continue;
-  const {before,after}=details||{};
-  if(after?.sales_status&&before?.sales_status!==after.sales_status&&!dates.has(after.sales_status))dates.set(after.sales_status,created_at);
- }
-}
 function timelineDateMarkup(stamp,className){
  const date=new Date(stamp);
  if(!stamp||!Number.isFinite(date.getTime()))return '';
@@ -392,53 +387,108 @@ function updateLoanAges(){
   if(node.textContent!==age)node.textContent=age;
  });
 }
-function salesTimeline(profile,lead,dates){
- const status=profile.sales_status;
- const active=SALES_STEPS.findIndex(([key])=>key===status);
- const state=['on_hold','cancelled'].includes(status)?status:'';
- return {
-  position:active<0?(STATUSES[status]||'Tahap belum ditetapkan'):
-   'Tahap '+(active+1)+' daripada '+SALES_STEPS.length+' · '+STATUSES[status],
-  state,
-  lou:profile.lou_received===true,
-  stoppedAt:state&&dates.get(status),
-  steps:SALES_STEPS.map(([key,label],index)=>({
-   label,state:index===active?'current':index<active?'past':'pending',
-   stamp:index<=active||state?(
-    key==='new'?profile.lead_received_at||lead.created_at||dates.get(key):
-     key==='delivered'?profile.delivered_at||dates.get(key):dates.get(key)
-   ):undefined
-  }))
- };
+const salesLabels={...STATUSES,bank_submitted:'Submit bank',lou_received:'LOU diterima'};
+const closedSales=new Set(['delivered','cancelled']);
+function salesTimeline(profile,lead,events,letters){
+ const leadAt=profile.lead_received_at||lead.created_at||null;
+ let status='new',hasLou=false;
+ const visits=[{status,stamp:leadAt}];
+ function enter(next,stamp){
+  if(visits.at(-1).status!==next)visits.push({status:next,stamp});
+ }
+ function receiveLou(stamp){
+  if(!hasLou&&!closedSales.has(status))enter('lou_received',stamp);
+  hasLou=true;
+ }
+ for(const event of events){
+  const {sales_status:next,lou_received:lou,marked_at:stamp}=event;
+  if(!Number.isFinite(Date.parse(stamp)))continue;
+  if(lou===true&&['approved','delivery','delivered','cancelled','on_hold'].includes(next))receiveLou(stamp);
+  if(next&&next!==status){status=next;enter(status,stamp)}
+  if(lou===true)receiveLou(stamp);
+  if(lou===false){
+   hasLou=false;
+   if(visits.at(-1).status==='lou_received')enter(status,stamp);
+  }
+ }
+ const saved=profile.sales_status||'new';
+ if(saved!==status&&(visits.at(-1).status!=='lou_received'||closedSales.has(saved))){
+  enter(saved,saved==='delivered'?profile.delivered_at||null:null);
+ }
+ if(!closedSales.has(saved)&&profile.lou_received&&!hasLou){
+  const firstSave=letters.map(letter=>letter.created_at).filter(stamp=>Number.isFinite(Date.parse(stamp))).sort()[0];
+  if(!events.some(event=>event.lou_received===false))enter('lou_received',firstSave||null);
+ }else if(!profile.lou_received&&visits.at(-1).status==='lou_received'){
+  enter(saved,null);
+ }
+ const stages=visits.map((visit,index)=>({...visit,end:closedSales.has(visit.status)?visit.stamp:visits[index+1]?.stamp}));
+ return {stages,active:stages.at(-1),leadAt};
 }
-function renderSalesTimeline(profile,lead,dates,letters=[]){
- const timeline=salesTimeline(profile,lead,dates);
- $('customerSalesTimeline').dataset.state=timeline.state;
+function salesDuration(start,end){
+ const milliseconds=Date.parse(start);
+ if(!Number.isFinite(milliseconds)||!Number.isFinite(end)||end<milliseconds)return '';
+ const seconds=Math.floor((end-milliseconds)/1000);
+ const days=Math.floor(seconds/86400);
+ const clock=[Math.floor(seconds/3600)%24,Math.floor(seconds/60)%60,seconds%60]
+  .map(value=>String(value).padStart(2,'0')).join(':');
+ return (days?days+' hari ':'')+clock;
+}
+function updateSalesClock(){
+ const clock=$('customerTimelineDuration');
+ if(!clock.dataset.startedAt)return;
+ const duration=salesDuration(clock.dataset.startedAt,Math.max(Date.now(),Date.parse(clock.dataset.startedAt)));
+ if(clock.textContent!==duration)clock.textContent=duration;
+}
+function renderSalesTimeline(profile,lead,events,letters=[]){
+ const {stages,active,leadAt}=salesTimeline(profile,lead,events||[],letters);
+ const completed=closedSales.has(active.status);
+ const name=salesLabels[active.status]||active.status;
+ $('customerSalesTimeline').dataset.state=active.status;
  const position=$('customerTimelinePosition');
- if(position.textContent!==timeline.position)position.textContent=timeline.position;
+ if(position.textContent!==name)position.textContent=name;
  const lou=$('customerTimelineLou');
  const first=letters.find(letter=>letter.issued_on);
- lou.hidden=!timeline.lou&&!letters.length;
+ lou.hidden=!profile.lou_received&&!letters.length;
  lou.textContent=lou.hidden?'':first?'LOU diterbitkan · '+louDateText(first.issued_on,first.issued_time):'LOU · Tarikh terbit belum disahkan';
- const activeAt=timeline.stoppedAt||timeline.steps.find(step=>step.state==='current')?.stamp;
- $('customerTimelineCurrentDate').innerHTML=timelineDateMarkup(activeAt,'customer-timeline-stamp');
- $('customerTimelineSteps').innerHTML=timeline.steps.map(({label,state,stamp})=>{
+ const clock=$('customerTimelineDuration');
+ $('customerTimelineDurationLabel').textContent=completed?'Jumlah tempoh kes':'Masa dalam status ini';
+ $('customerTimelineCurrentDate').innerHTML=active.stamp?
+  '<span>'+(completed?'Disimpan ':'Bermula ')+'</span>'+timelineDateMarkup(active.stamp,'customer-timeline-stamp'):'';
+ delete clock.dataset.startedAt;
+ if(active.stamp&&!completed){
+  clock.dataset.startedAt=active.stamp;
+  updateSalesClock();
+ }else{
+  clock.textContent=(completed?salesDuration(leadAt,Date.parse(active.stamp)):'')||
+   (events===null?'Memuatkan masa…':completed?'Tempoh belum direkodkan':'Masa mula belum direkodkan');
+ }
+ const latest=new Map(stages.map(visit=>[visit.status,visit]));
+ $('customerTimelineSteps').innerHTML=SALES_STEPS.map(([step,label])=>{
+  const visit=latest.get(step);
+  const state=step===active.status?'current':visit?'past':'pending';
   const current=state==='current'?' aria-current="step"':'';
   const marker=state==='past'?'✓':'';
+  const duration=visit&&salesDuration(visit.stamp,Date.parse(visit.end));
   return '<li class="customer-timeline-step" data-state="'+state+'"'+current+
    '><span class="customer-timeline-marker" aria-hidden="true">'+marker+
    '</span><span class="customer-timeline-label">'+esc(label)+'</span>'+
-   timelineDateMarkup(stamp,'customer-timeline-stamp')+'</li>';
+   timelineDateMarkup(visit?.stamp,'customer-timeline-stamp')+
+   (duration&&!closedSales.has(step)?'<small class="customer-timeline-step-duration">'+esc(duration)+'</small>':'')+'</li>';
  }).join('');
- const datedSteps=timeline.steps.filter(step=>step.stamp);
  const louDates=letters.map(letter=>{
   const bank=letter.bank_name?' · '+esc(letter.bank_name):'';
   return '<li><span>LOU diterbitkan'+bank+'</span><span>'+esc(louDateText(letter.issued_on,letter.issued_time))+'</span></li>'+
    (letter.uploaded_at?'<li><span>LOU dimuat naik'+bank+'</span>'+timelineDateMarkup(letter.uploaded_at,'customer-timeline-stamp')+'</li>':'');
  }).join('');
- $('customerTimelineDates').hidden=!datedSteps.length&&!louDates;
- $('customerTimelineDateList').innerHTML=datedSteps.map(({label,stamp})=>'<li><span>'+esc(label)+'</span>'+
-  timelineDateMarkup(stamp,'customer-timeline-stamp')+'</li>').join('')+louDates;
+ const deliveredDate=profile.sales_status==='delivered'&&profile.delivered_at?
+  '<li><span>Tarikh serahan sebenar</span>'+timelineDateMarkup(profile.delivered_at,'customer-timeline-stamp')+'</li>':'';
+ $('customerTimelineDates').hidden=!stages.some(stage=>stage.stamp)&&!louDates&&!deliveredDate;
+ $('customerTimelineDateList').innerHTML=stages.map(visit=>{
+  const duration=salesDuration(visit.stamp,Date.parse(visit.end));
+  return '<li><span>'+esc(salesLabels[visit.status]||visit.status)+'</span><span>'+
+   (visit.stamp?timelineDateMarkup(visit.stamp,'customer-timeline-stamp'):'Masa belum direkodkan')+
+   (visit===active&&!completed?' · Sedang berjalan':duration&&!closedSales.has(visit.status)?' · '+duration:'')+'</span></li>';
+ }).join('')+deliveredDate+louDates;
 }
 function caseReasonRequired(){const required=['on_hold','cancelled'].includes($('customerCaseStatus').value);$('customerCaseReason').required=required;$('customerCaseReasonLabel').textContent=required?'Sebab (wajib)':'Catatan sebab tangguh / tidak diteruskan';}
 function openCaseStatus(){
@@ -466,7 +516,7 @@ async function confirmWhatsAppConsent(lead){
 }
 function renderProfile(fill=true){
  const {lead:l,profile:p,staff}=customer;
- renderSalesTimeline(p,l,salesEventDates,customer.lou_letters);
+ renderSalesTimeline(p,l,salesEvents,customer.lou_letters);
  $('customerName').textContent=l.customer_name;$('customerIdentity').textContent=l.phone_e164+' · '+(l.model||'Model belum dipilih')+(p.variant?' / '+p.variant:'');$('customerOwner').textContent='Staff urus: '+(staff?staff.display_name+' ('+staff.staff_code+')':'Belum diagih');$('customerStatusBadge').textContent=STATUSES[p.sales_status]||p.sales_status;
  $('customerNextAction').innerHTML='<b>Tindakan seterusnya</b>'+esc(p.next_action||'Belum ditetapkan')+'<br>Follow-up: '+esc(profileFollowStamp(l,p)?when(p.follow_up_due_at):day(l.follow_up_at));
  $('customerFinishFollow').classList.toggle('hide',!l.follow_up_at);$('customerRescheduleFollow').classList.toggle('hide',!l.follow_up_at);
@@ -591,7 +641,7 @@ function bindCustomerPhones(){
    const reply=await request('save_phones',{lead_id:id,account_id:user.id,data});
    if(gen!==epoch||customer?.lead.id!==id)return;
    customer=reply.customer;
-   resetHistory();renderProfile();attachSharedProfile();loadSalesDates();
+   resetHistory(true);renderProfile();attachSharedProfile();loadSalesDates();
    window.FARIS_CUSTOMER_WORKFLOW.notify(id);
    dialog.close();
    notice('Nombor telefon pelanggan disimpan.');
@@ -889,7 +939,9 @@ function bindCustomerLou(){
 }
 async function refreshProfile(force=false){
  if(!customer||!user)return;const gen=epoch,id=customer.lead.id,seq=++opening;
- let d;try{d=await request('get',{lead_id:id})}catch(e){if(gen===epoch&&customer?.lead.id===id&&e.status===403)forgetCustomer();throw e}if(gen!==epoch||seq!==opening||customer?.lead.id!==id)return;customer=d.customer;resetHistory();renderProfile(force||!dirty);if(sharedFlow&&!sharedFlow.dirty){sharedFlow.close();sharedFlow=null;attachSharedProfile()}if(tab==='history')loadHistory();loadSalesDates();
+ let d;try{d=await request('get',{lead_id:id})}catch(e){if(gen===epoch&&customer?.lead.id===id&&e.status===403)forgetCustomer();throw e}if(gen!==epoch||seq!==opening||customer?.lead.id!==id)return;
+ const sameStage=customer.profile.sales_status===d.customer.profile.sales_status&&customer.profile.lou_received===d.customer.profile.lou_received;
+ customer=d.customer;resetHistory(sameStage);renderProfile(force||!dirty);if(sharedFlow&&!sharedFlow.dirty){sharedFlow.close();sharedFlow=null;attachSharedProfile()}if(tab==='history')loadHistory();loadSalesDates();
 }
 function profileValues(){
  const p=customer?.profile||{};
@@ -953,8 +1005,8 @@ function historyDetail(event){
 function renderHistory(){const labels={lou_recorded:'Maklumat LOU disimpan',phone_numbers_updated:'Nombor telefon dikemas kini',shared_fields_updated:'Maklumat pelanggan diselaraskan',profile_updated:'Profil dikemas kini',note_added:'Nota ditambah',bank_updated:'Permohonan bank dikemas kini',bank_removed:'Rekod bank dipadam',follow_up_completed:'Follow-up selesai',contact_recorded:'Pelanggan dihubungi',documents_linked:'Dokumen dipautkan / dikategorikan',document_unlinked:'Dokumen dinyahpaut',checklist_updated:'Checklist dokumen dikemas kini',claimed:'Nombor diclaim',assigned:'Customer diagihkan',legacy_assignment:'Rekod agihan lama',pm_confirmed:'PM disahkan oleh staff',whatsapp_opened:'WhatsApp dibuka',status_updated:'Status WhatsApp berubah',whatsapp_details_updated:'Catatan / follow-up WhatsApp berubah',lead_created:'Lead diwujudkan'};
  $('customerHistory').innerHTML=historyRows.length?historyRows.map(e=>'<article class="customer-history-item"><b>'+esc(labels[e.event_type]||e.event_type)+'</b><br><small>'+esc(when(e.created_at))+' · '+esc(e.actor_name?e.actor_name+' ('+e.actor_code+')':'Rekod sistem')+'</small>'+historyDetail(e)+'</article>').join(''):'<div class="empty">Belum ada sejarah untuk customer ini.</div>';$('customerHistoryMore').classList.toggle('hide',historyNext===null);
 }
-function resetHistory(){
- historySeq++;historyRows=[];historyNext=null;historyLoaded=false;historyPages.clear();salesEventDates=new Map();
+function resetHistory(keepSales=false){
+ historySeq++;historyRows=[];historyNext=null;historyLoaded=false;historyPages.clear();if(!keepSales)salesEvents=null;
  $('customerHistory').textContent='';
  $('customerHistoryMore').classList.add('hide');
  $('customerHistoryMore').disabled=false;
@@ -988,25 +1040,21 @@ async function loadHistory(append=false){
  }finally{if(seq===historySeq)$('customerHistoryMore').disabled=false}
 }
 async function loadSalesDates(){
+ if(!customer)return;
  const seq=historySeq,id=customer.lead.id;
- let offset=0;
  try{
-  for(;;){
-   const {profile,lead}=customer;
-   const timeline=salesTimeline(profile,lead,salesEventDates);
-   const hasMissingDates=timeline.steps.some(step=>(timeline.state||step.state!=='pending')&&!step.stamp)||timeline.state&&!timeline.stoppedAt;
-   if(!hasMissingDates)return;
-   const page=await getHistoryPage(id,offset);
-   if(seq!==historySeq)return;
-   recordSalesDates(salesEventDates,page.events);
-   renderSalesTimeline(customer.profile,customer.lead,salesEventDates,customer.lou_letters);
-   if(page.next_offset===null||page.next_offset<=offset)return;
-   offset=page.next_offset;
-  }
+  const {events}=await request('sales_timeline',{lead_id:id});
+  if(seq!==historySeq)return;
+  salesEvents=events;
+  $('customerTimelineError').hidden=true;
+  renderSalesTimeline(customer.profile,customer.lead,salesEvents,customer.lou_letters);
  }catch(error){
   if(seq!==historySeq)return;
   if(error.status===403)forgetCustomer();
-  else $('customerTimelineError').hidden=false;
+  else {
+   $('customerTimelineError').hidden=false;
+   if(salesEvents===null)$('customerTimelineDuration').textContent='Masa belum dapat dimuatkan';
+  }
  }
 }
 async function loadPicker(append=false){
@@ -1231,7 +1279,9 @@ document.addEventListener('DOMContentLoaded',()=>{
  bindLouRegistry(bindCustomerLou());
  $('customerLoansWaitingMore').addEventListener('click',()=>loadLoansWaiting(true));
  window.setInterval(updateLoanAges,60000);
- document.addEventListener('visibilitychange',updateLoanAges);
+ const tickSales=()=>{if(customer&&!document.hidden&&!$('workspace-customers').hidden&&!$('customerDetail').classList.contains('hide'))updateSalesClock()};
+ window.setInterval(tickSales,1000);
+ document.addEventListener('visibilitychange',()=>{updateLoanAges();tickSales()});
  document.querySelectorAll('[data-customer-tool]').forEach(button=>button.addEventListener('click',()=>leaveForTool(button.dataset.customerTool)));
  for(const id of Object.keys(sharedProfileFields)){
   if(id==='cpModel')continue;
@@ -1266,7 +1316,8 @@ document.addEventListener('DOMContentLoaded',()=>{
  for(const id of ['customerInsightsFrom','customerInsightsTo'])$(id).addEventListener('change',()=>{$('customerInsightsPeriod').value='custom';loadInsights()});
  $('customerInsightsGroup').addEventListener('change',loadInsights);
 
- for(const id of ['customersStatus','cpStatus','customerCaseStatus'])$(id).insertAdjacentHTML('beforeend',Object.entries(STATUSES).map(([v,label])=>'<option value="'+v+'">'+label+'</option>').join(''));
+ for(const id of ['customersStatus','cpStatus','customerCaseStatus'])$(id).insertAdjacentHTML('beforeend',Object.entries(STATUSES).map(([v,label])=>
+  '<option value="'+v+'">'+(v==='bank_submitted'&&id!=='customersStatus'?salesLabels[v]:label)+'</option>').join(''));
 
  document.addEventListener('click',e=>{const b=e.target.closest('[data-customer-open]');if(b)openLinkedCustomer(b)});
  $('customersFilterForm').addEventListener('submit',e=>{e.preventDefault();directory()});for(const id of ['customersStatus','customersVariant','customersColour','customersBucket','customersStaff'])$(id).addEventListener('change',()=>directory());$('customersModel').addEventListener('change',()=>{$('customersVariant').value='';$('customersColour').value='';directory()});$('customersMore').addEventListener('click',()=>directory(true));
