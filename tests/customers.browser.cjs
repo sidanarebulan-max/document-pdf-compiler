@@ -11,6 +11,7 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  const customer={lead:{id:leadId,customer_name:'Customer Ujian',phone_e164:'60100000111',model:'e.MAS 5',source:'Browser Test',stage:'claimed',notes:'Catatan WhatsApp asal',consent_confirmed:true,assigned_id:user.id,follow_up_at:null,created_at:'2026-10-28T01:00:00Z',updated_at:'2026-10-28T01:00:00Z'},profile:{lead_id:leadId,sales_status:'new',variant:'Premium',colour:'White',lou_received:false,trade_in:false,next_action:'',closure_reason:'',guarantor_required:false,booking_status:'none',booking_amount:null,selling_price:null,deposit:null,loan_amount:null,revision:0},staff:user,files:[],banks:[],checklist:[],notes:[]};
  const {validate}=await import('../supabase/functions/lead-hub-customers/validation.mjs');
  let manualCustomer,createCalls=0,consentCalls=0,pmCalls=0,louUploads=0,louReads=0;
+ const loanMark=new Date(Date.now()-((4*24+2)*60+10)*60000).toISOString();
  const legacyId='60000000-0000-4000-8000-000000000001';
  const ctx=await browser.newContext({viewport:mobile?{width:390,height:844}:{width:1400,height:1000},isMobile:mobile,hasTouch:mobile,acceptDownloads:true});await ctx.addInitScript(()=>localStorage.setItem('faris_lead_hub_session_v2','customer-fixture-session'));
  const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -28,7 +29,12 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
    if(url.pathname.endsWith('/lead-hub-customers')){
     if(revoked&&b.action==='get')return route.fulfill({status:403,contentType:'application/json',headers,body:JSON.stringify({ok:false,error:'Profile access changed'})});
     customer.files=allFiles.filter(f=>f.customer_id===leadId);
-    if(b.action==='lou_registry'){
+    if(b.action==='loans_awaiting_lou'){
+     const active=customer.profile.sales_status==='bank_submitted'&&!customer.profile.lou_received;
+     result={ok:true,total:active?1:0,records:active?[{id:leadId,customer_name:customer.lead.customer_name,
+      model:customer.lead.model,sales_status:customer.profile.sales_status,marked_at:loanMark}]:[],next_offset:null};
+    }
+    else if(b.action==='lou_registry'){
      const letter=customer.lou_letters?.find(row=>row.issued_on),estimate=customer.lou_estimates?.[0];
      const status=letter&&role==='admin'?'confirmed':letter||estimate?'detected':'undated';
      const nameMatches=!b.search||customer.lead.customer_name.toLowerCase().includes(b.search.toLowerCase());
@@ -215,6 +221,16 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  await page.locator('#customerBankList').getByText('CIMB Islamic Bank Berhad',{exact:true}).waitFor();
  assert.equal(await page.locator('[data-customer-tab]').count(),4);assert.equal(await page.locator('[data-customer-panel="summary"] #customerNoteForm').count(),1);
  await page.locator('[data-customer-tab="documents"]').click();assert.equal(await page.locator('.customer-checklist-group').count(),0);await page.locator('#customerStatusBadge').click();await page.locator('#customerCaseStatus').selectOption('on_hold');assert.equal(await page.locator('#customerCaseReason').getAttribute('required'),'');await page.locator('#customerCaseCancel').click();assert.equal(await page.locator('#customerStatusBadge').innerText(),'Mengumpul dokumen');await page.locator('#customerStatusBadge').click();await page.locator('#customerCaseStatus').selectOption('bank_submitted');await page.locator('#customerCaseSave').click();await page.waitForFunction(()=>!document.getElementById('customerCaseDialog').open);assert.equal(await page.locator('#customerStatusBadge').innerText(),'Permohonan bank');
+ await page.locator('#customerBack').click();
+ const waiting=page.locator('#customerLoansWaiting');
+ await waiting.getByText('4 hari 2 jam',{exact:true}).waitFor();
+ const marked=waiting.locator('time');
+ assert.equal(await marked.getAttribute('datetime'),loanMark);
+ await page.reload();
+ await waiting.getByText('4 hari 2 jam',{exact:true}).waitFor();
+ assert.equal(await marked.getAttribute('datetime'),loanMark);
+ await waiting.getByRole('button',{name:'Customer Ujian',exact:true}).click();
+ await page.locator('[data-customer-tab="documents"]').click();
  await page.locator('#customerPickInbox').click();await page.locator('[data-customer-inbox="'+unlinkedId+'"]').check();await page.locator('#customerInboxLink').click();await page.waitForFunction(()=>!document.getElementById('customerInboxDialog').open);assert.equal(await page.locator('.customer-file').count(),2);
  await page.locator('[data-customer-preview="'+fileId+'"]').click();await page.locator('#customerPreviewDownload:not([disabled])').waitFor();const [download]=await Promise.all([page.waitForEvent('download'),page.locator('#customerPreviewDownload').click()]);assert.equal(download.suggestedFilename(),'IC-customer.png');await page.locator('#customerPreviewClose').click();
  await page.locator('#customerUpload').setInputFiles({name:'Slip-gaji.png',mimeType:'image/png',buffer:png});await page.locator('[data-customer-preview="'+uploadId+'"]').waitFor();assert.equal(await page.locator('.customer-file').count(),3);
@@ -322,6 +338,7 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  customer.lou_estimates=[];
  await page.locator('#customerBack').click();
  await page.locator('#customersList .customer-name-open').waitFor();
+ await waiting.getByText('Tiada loan bertanda yang masih menunggu LOU.',{exact:true}).waitFor();
  await page.clock.setFixedTime(new Date('2026-12-03T04:00:00Z'));
  await page.locator('#customerLouScanAll').click();
  const reviewLou=page.getByRole('button',{name:'LOU Belum Disahkan (1)',exact:true});

@@ -165,6 +165,7 @@ function louRow(row){
  return '<small class="customer-lou-row">'+(row.lou_estimated?'LOU anggaran':'LOU')+' · '+esc((row.lou_bank_name?row.lou_bank_name+' · ':'')+louDateText(row.lou_issued_on,row.lou_issued_time))+'</small>';
 }
 function renderDirectory(){
+ $('customerLoansWaiting').hidden=!!linkHandoff;
  const empty=$('customersBucket').value==='lou_review'?'Tiada LOU belum disahkan dalam tapisan ini.':'Tiada customer dalam tapisan ini. Tukar tapisan atau tempoh.';
  $('customersList').innerHTML=rows.length?rows.map(r=>'<article class="customer-list-row"><div class="customer-row-identity"><button type="button" class="customer-name-open" data-customer-open="'+esc(r.id)+'">'+esc(r.customer_name)+'</button><small>'+esc(r.phone_e164)+'</small></div><div class="customer-row-vehicle"><small class="customer-label">Model / Varian / Warna</small><b>'+esc(r.model||'Belum dipilih')+'</b><small class="customer-vehicle-details">'+esc(r.variant||'Varian belum diisi')+' · '+esc(r.colour||'Warna belum diisi')+'</small>'+mobileFollow(r)+'</div><div class="customer-row-status"><small class="customer-label">Status</small><button type="button" class="customer-status" data-customer-status-open="'+esc(r.id)+'" aria-haspopup="dialog" aria-controls="customerCaseDialog">'+esc(caseStage(r))+' ↗</button><small>'+(r.trade_in?'Trade In':'')+'</small>'+bankSummary(r)+louRow(r)+'</div><div class="customer-row-follow"><small class="customer-label">Follow-up</small><b>'+esc(r.follow_up_due_at?when(r.follow_up_due_at):day(r.follow_up_at))+'</b><small>'+esc(r.next_action||'Belum ditetapkan')+'</small></div><div class="customer-row-updated"><span>Terakhir Dikemas Kini</span><time datetime="'+esc(r.updated_at||'')+'">'+esc(when(r.updated_at))+'</time><small>Waktu Malaysia</small></div><button class="customer-row-action '+(linkHandoff?'primary':'secondary')+'" type="button" '+(linkHandoff?'data-customer-link-target':'data-customer-open')+'="'+esc(r.id)+'">'+(linkHandoff?'Pautkan '+linkHandoff.ids.length+' Fail':'Lihat Profil')+'</button></article>').join(''):'<div class="empty">'+empty+'</div>';
  $('customersMore').classList.toggle('hide',next===null);
@@ -198,7 +199,7 @@ function showCustomerList(){
  $('customerLouRegistry').classList.toggle('hide',!louRegistryView);
  $('customerBack').textContent=louRegistryView?'← Senarai LOU':'← Senarai Pelanggan';
  $('customerCreateOpen').classList.toggle('hide',!!louRegistryView||!!linkHandoff);
- return louRegistryView?loadLouRegistry():directory();
+ return louRegistryView?loadLouRegistry():Promise.all([directory(),loadLoansWaiting()]);
 }
 
 function renderLouRegistryRecord(row){
@@ -333,6 +334,63 @@ function timelineDateMarkup(stamp,className){
  if(!stamp||!Number.isFinite(date.getTime()))return '';
  return '<time class="'+className+'" datetime="'+date.toISOString()+'"><span>'+
   esc(timelineDate.format(date))+'</span> <span>'+esc(timelineTime.format(date))+'</span></time>';
+}
+let loansWaitingSequence=0,loansWaitingOffset=null;
+function elapsedSinceLoanMark(stamp,now=Date.now()){
+ const started=Date.parse(stamp);
+ if(!Number.isFinite(started))return 'Masa tanda belum direkodkan';
+ const minutes=Math.max(0,Math.floor((now-started)/60000));
+ const days=Math.floor(minutes/1440),hours=Math.floor(minutes/60)%24;
+ if(days)return days+' hari'+(hours?' '+hours+' jam':'');
+ if(hours)return hours+' jam '+minutes%60+' minit';
+ return minutes?minutes+' minit':'Baru ditanda';
+}
+function renderWaitingLoan(row,now){
+ const marked=timelineDateMarkup(row.marked_at,'customer-loan-mark');
+ return '<li><div><button type="button" class="customer-name-open" data-customer-open="'+esc(row.id)+'">'+
+  esc(row.customer_name)+'</button><small>'+[row.model,STATUSES[row.sales_status]].filter(Boolean).map(esc).join(' · ')+
+  '</small></div><div class="customer-loan-age"><strong data-loan-marked-at="'+esc(row.marked_at)+'">'+
+  elapsedSinceLoanMark(row.marked_at,now)+'</strong>'+(marked?'<small>Ditanda '+marked+'</small>':'')+'</div></li>';
+}
+function clearLoansWaiting(){
+ loansWaitingSequence++;loansWaitingOffset=null;
+ $('customerLoansWaitingCount').textContent='';
+ $('customerLoansWaitingMessage').textContent='';
+ $('customerLoansWaitingList').replaceChildren();
+ $('customerLoansWaitingList').setAttribute('aria-busy','false');
+ $('customerLoansWaitingMore').classList.add('hide');
+ $('customerLoansWaitingMore').disabled=false;
+}
+async function loadLoansWaiting(append=false){
+ if(!user||linkHandoff)return;
+ if(!append)clearLoansWaiting();
+ const gen=epoch,seq=++loansWaitingSequence,list=$('customerLoansWaitingList');
+ const message=$('customerLoansWaitingMessage'),more=$('customerLoansWaitingMore');
+ list.setAttribute('aria-busy','true');more.disabled=true;
+ message.textContent=append?'':'Memuatkan loan…';
+ try{
+  const result=await request('loans_awaiting_lou',{offset:append?loansWaitingOffset:0});
+  if(epoch!==gen||loansWaitingSequence!==seq)return;
+  const visibleIds=new Set([...list.querySelectorAll('[data-customer-open]')].map(row=>row.dataset.customerOpen));
+  const now=Date.now();
+  list.insertAdjacentHTML('beforeend',result.records.filter(row=>!visibleIds.has(row.id)).map(row=>renderWaitingLoan(row,now)).join(''));
+  loansWaitingOffset=result.next_offset;
+  $('customerLoansWaitingCount').textContent=countNumber(result.total);
+  message.textContent=result.total?'':'Tiada loan bertanda yang masih menunggu LOU.';
+  more.classList.toggle('hide',loansWaitingOffset===null);
+ }catch(e){
+  if(epoch===gen&&loansWaitingSequence===seq)message.textContent='Senarai loan belum dapat dimuatkan. Cuba muat semula.';
+ }finally{
+  if(epoch===gen&&loansWaitingSequence===seq){list.setAttribute('aria-busy','false');more.disabled=false}
+ }
+}
+function updateLoanAges(){
+ if(!user||document.hidden||$('workspace-customers').hidden||$('customersDirectory').classList.contains('hide'))return;
+ const now=Date.now();
+ $('customerLoansWaitingList').querySelectorAll('[data-loan-marked-at]').forEach(node=>{
+  const age=elapsedSinceLoanMark(node.dataset.loanMarkedAt,now);
+  if(node.textContent!==age)node.textContent=age;
+ });
 }
 function salesTimeline(profile,lead,dates){
  const status=profile.sales_status;
@@ -610,7 +668,7 @@ async function scanAllLou(){
   }
   if(generation!==epoch)return;
   status.textContent=files.length?dated+' surat ada tarikh · '+unreadable+' perlu semakan · '+failed+' gagal dibaca.':'Semua surat dengan tarikh yang dapat dibaca sudah dikira.';
-  if(customer)await refreshProfile();else await directory();
+  if(customer)await refreshProfile();else await Promise.all([directory(),loadLoansWaiting()]);
  }catch(error){if(generation===epoch)status.textContent=error.message;}
  finally{if(generation===epoch)button.disabled=false;}
 }
@@ -981,6 +1039,7 @@ function forgetCustomer(){
  $('customerProfileForm').reset();$('customerCaseForm').reset();$('customerCaseFeedback').textContent='';$('customerNoteForm').reset();$('customerWhatsapp').removeAttribute('href');$('customerDetail').classList.add('hide');showCustomerList();
 }
 function reset(){
+ clearLoansWaiting();
  louRead=null;louRegistryView=null;louRegistrySequence++;louRegistryOffset=null;louRegistrySearch='';
  $('customerLouRegistry').classList.add('hide');$('customerLouRegistryList').replaceChildren();$('customerLouRegistryList').setAttribute('aria-busy','false');$('customerLouRegistryMessage').textContent='';
  $('customerLouRegistrySearch').reset();$('customerLouRegistryMore').classList.add('hide');
@@ -1170,6 +1229,9 @@ document.addEventListener('DOMContentLoaded',()=>{
  insightPreset();whatsappTrendPreset();bindTracking();bindCustomerCreation();
  bindCustomerPhones();
  bindLouRegistry(bindCustomerLou());
+ $('customerLoansWaitingMore').addEventListener('click',()=>loadLoansWaiting(true));
+ window.setInterval(updateLoanAges,60000);
+ document.addEventListener('visibilitychange',updateLoanAges);
  document.querySelectorAll('[data-customer-tool]').forEach(button=>button.addEventListener('click',()=>leaveForTool(button.dataset.customerTool)));
  for(const id of Object.keys(sharedProfileFields)){
   if(id==='cpModel')continue;
@@ -1210,7 +1272,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('customersFilterForm').addEventListener('submit',e=>{e.preventDefault();directory()});for(const id of ['customersStatus','customersVariant','customersColour','customersBucket','customersStaff'])$(id).addEventListener('change',()=>directory());$('customersModel').addEventListener('change',()=>{$('customersVariant').value='';$('customersColour').value='';directory()});$('customersMore').addEventListener('click',()=>directory(true));
  $('customersRefresh').addEventListener('click',async()=>{if(busy)return;try{if(customer){if((dirty||sharedFlow?.dirty)&&!confirm('Buang perubahan belum disimpan dan refresh profil?'))return;sharedFlow?.close();sharedFlow=null;await refreshProfile(true);attachSharedProfile()}else await showCustomerList()}catch(e){notice(e.message,true)}});
  $('customerBack').addEventListener('click',async()=>{if(busy||dirty&&!confirm('Tinggalkan perubahan profil yang belum disimpan?'))return;try{await sharedFlow?.flush()}catch(error){notice(error.message,true);return}sharedFlow?.close();sharedFlow=null;opening++;customer=null;louRead=null;dirty=false;resetHistory();$('customerDetail').classList.add('hide');showCustomerList()});
- $('customersLinkCancel').addEventListener('click',()=>{linkHandoff=null;renderDirectory()});
+ $('customersLinkCancel').addEventListener('click',()=>{linkHandoff=null;renderDirectory();loadLoansWaiting()});
  $('customersList').addEventListener('click',async e=>{const b=e.target.closest('[data-customer-link-target]');if(!b||!linkHandoff||busy)return;const handoff=linkHandoff,gen=epoch;b.disabled=true;busy=true;try{await mutate('link_files',{ids:handoff.ids,party:handoff.party,category:handoff.category},b.dataset.customerLinkTarget);if(gen!==epoch)return;linkHandoff=null;$('customersLinkBanner').classList.add('hide');busy=false;await open(b.dataset.customerLinkTarget);showTab('documents');notice('Fail telah dipautkan kepada profil customer.');window.FARIS_INBOX?.onShow?.()}catch(err){if(gen===epoch)notice(err.message,true)}finally{if(gen===epoch){busy=false;b.disabled=false}}});
  document.querySelectorAll('[data-customer-tab]').forEach(b=>b.addEventListener('click',()=>showTab(b.dataset.customerTab)));
  document.addEventListener('invalid',e=>{if(e.target.form?.id==='customerProfileForm'){const panel=e.target.closest('[data-customer-panel]');if(panel)showTab(panel.dataset.customerPanel)}},true);
