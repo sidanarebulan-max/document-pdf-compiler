@@ -433,11 +433,16 @@ function salesDuration(start,end){
   .map(value=>String(value).padStart(2,'0')).join(':');
  return (days?days+' hari ':'')+clock;
 }
+function showSalesDuration(duration){
+ for(const id of ['customerTimelineDuration','customerSummaryDuration']){
+  const output=$(id);
+  if(output.textContent!==duration)output.textContent=duration;
+ }
+}
 function updateSalesClock(){
  const clock=$('customerTimelineDuration');
  if(!clock.dataset.startedAt)return;
- const duration=salesDuration(clock.dataset.startedAt,Math.max(Date.now(),Date.parse(clock.dataset.startedAt)));
- if(clock.textContent!==duration)clock.textContent=duration;
+ showSalesDuration(salesDuration(clock.dataset.startedAt,Math.max(Date.now(),Date.parse(clock.dataset.startedAt))));
 }
 function renderSalesTimeline(profile,lead,events,letters=[]){
  const {stages,active,leadAt}=salesTimeline(profile,lead,events||[],letters);
@@ -446,21 +451,26 @@ function renderSalesTimeline(profile,lead,events,letters=[]){
  $('customerSalesTimeline').dataset.state=active.status;
  const position=$('customerTimelinePosition');
  if(position.textContent!==name)position.textContent=name;
+ $('customerSummaryStatus').textContent=name;
  const lou=$('customerTimelineLou');
  const first=letters.find(letter=>letter.issued_on);
  lou.hidden=!profile.lou_received&&!letters.length;
  lou.textContent=lou.hidden?'':first?'LOU diterbitkan · '+louDateText(first.issued_on,first.issued_time):'LOU · Tarikh terbit belum disahkan';
  const clock=$('customerTimelineDuration');
- $('customerTimelineDurationLabel').textContent=completed?'Jumlah tempoh kes':'Masa dalam status ini';
- $('customerTimelineCurrentDate').innerHTML=active.stamp?
+ const durationLabel=completed?'Jumlah tempoh kes':'Masa dalam status ini';
+ $('customerTimelineDurationLabel').textContent=durationLabel;
+ $('customerSummaryDurationLabel').textContent=durationLabel;
+ const dateMarkup=active.stamp?
   '<span>'+(completed?'Disimpan ':'Bermula ')+'</span>'+timelineDateMarkup(active.stamp,'customer-timeline-stamp'):'';
+ $('customerTimelineCurrentDate').innerHTML=dateMarkup;
+ $('customerSummaryStatusDate').innerHTML=dateMarkup;
  delete clock.dataset.startedAt;
  if(active.stamp&&!completed){
   clock.dataset.startedAt=active.stamp;
   updateSalesClock();
  }else{
-  clock.textContent=(completed?salesDuration(leadAt,Date.parse(active.stamp)):'')||
-   (events===null?'Memuatkan masa…':completed?'Tempoh belum direkodkan':'Masa mula belum direkodkan');
+  showSalesDuration((completed?salesDuration(leadAt,Date.parse(active.stamp)):'')||
+   (events===null?'Memuatkan masa…':completed?'Tempoh belum direkodkan':'Masa mula belum direkodkan'));
  }
  const latest=new Map(stages.map(visit=>[visit.status,visit]));
  $('customerTimelineSteps').innerHTML=SALES_STEPS.map(([step,label])=>{
@@ -532,7 +542,6 @@ function renderProfile(fill=true){
  additionalLabel.textContent=additional.length?'Nombor tambahan · '+additional.map(phone=>'+'+phone).join(' · '):'';
  if(fill){renderVehicleChoices(l.model,p.variant,p.colour);for(const [id,value] of Object.entries({cpName:l.customer_name,cpStatus:p.sales_status,cpFollow:l.follow_up_at,cpFollowTime:profileFollowStamp(l,p).slice(11),cpReceived:malaysiaInput(p.lead_received_at),cpDelivered:p.sales_status==='delivered'?malaysiaInput(p.delivered_at):'',cpNext:p.next_action,cpReason:p.closure_reason}))$(id).value=value??'';$('cpGuarantor').checked=p.guarantor_required;$('cpLou').checked=p.lou_received===true;$('cpTradeIn').checked=p.trade_in===true;editRevision=p.revision;editStamp=l.updated_at;dirty=false;reasonRequired();toggleDelivered()}
  renderLouLetters();
- $('customerLastUpdated').innerHTML='<span>Terakhir Dikemas Kini</span><time datetime="'+esc(customer.tracking?.updated_at||p.updated_at||l.updated_at||'')+'">'+esc(when(customer.tracking?.updated_at||p.updated_at||l.updated_at))+'</time><small>Waktu Malaysia</small>';
  $('customerSourceInfo').textContent='Sumber: '+(l.source||'—')+'\nLead diterima: '+when(p.lead_received_at||l.created_at)+'\nRekod dimasukkan: '+when(l.created_at)+
  '\nKemas kini terakhir: '+when(customer.tracking?.updated_at||p.updated_at||l.updated_at)+(customer.tracking?.updated_by?' · '+customer.tracking.updated_by:'')+
  '\nHubungan terakhir: '+when(p.last_contacted_at||l.pm_confirmed_at)+'\nTarikh serahan: '+when(p.delivered_at)+'\nStatus WhatsApp: '+(WA[l.stage]||l.stage)+(l.pm_confirmed_at?' · PM disahkan '+when(l.pm_confirmed_at):'');
@@ -1053,7 +1062,7 @@ async function loadSalesDates(){
   if(error.status===403)forgetCustomer();
   else {
    $('customerTimelineError').hidden=false;
-   if(salesEvents===null)$('customerTimelineDuration').textContent='Masa belum dapat dimuatkan';
+   if(salesEvents===null)showSalesDuration('Masa belum dapat dimuatkan');
   }
  }
 }
@@ -1083,7 +1092,7 @@ function forgetCustomer(){
  sharedFlow?.close();sharedFlow=null;
  opening++;customer=null;dirty=false;selected.clear();resetHistory();
  for(const id of ['customerPreview','customerInboxDialog','customerCaseDialog','customerBankDialog','customerActionDialog','customerPhoneDialog','customerLouDialog'])if($(id).open)$(id).close();clearPreview();
- for(const id of ['customerFiles','customerHistory','customerNotes','customerName','customerIdentity','customerAdditionalPhones','customerLouList','customerLouSummary','customerOwner','customerNextAction','customerSourceInfo','customerLastUpdated','customerLegacyNotes'])$(id).textContent='';
+ for(const id of ['customerFiles','customerHistory','customerNotes','customerName','customerIdentity','customerAdditionalPhones','customerLouList','customerLouSummary','customerOwner','customerNextAction','customerSourceInfo','customerLegacyNotes'])$(id).textContent='';
  $('customerProfileForm').reset();$('customerCaseForm').reset();$('customerCaseFeedback').textContent='';$('customerNoteForm').reset();$('customerWhatsapp').removeAttribute('href');$('customerDetail').classList.add('hide');showCustomerList();
 }
 function reset(){
@@ -1098,7 +1107,7 @@ function reset(){
  $('customerCreateForm').reset();
  createDialog.querySelectorAll('button,input,select').forEach(control=>control.disabled=false);
  sharedFlow?.close();sharedFlow=null;epoch++;whatsappTrendListing++;$('whatsappTrendResult').innerHTML='';$('whatsappTrendResult').setAttribute('aria-busy','false');$('whatsappTrendContext').textContent='';$('whatsappTrendForm').reset();whatsappTrendPreset();$('customerInsightsResult').innerHTML='';$('customerInsightsContext').textContent='';listing++;opening++;pickerSeq++;user=null;customer=null;rows=[];next=null;resetHistory();selected.clear();pickerRows=[];pickerSelected.clear();operations.clear();linkHandoff=null;busy=false;dirty=false;
- for(const id of ['customerPreview','customerInboxDialog','customerCaseDialog','customerBankDialog','customerActionDialog','customerPhoneDialog','customerLouDialog'])if($(id).open)$(id).close();clearPreview();$('customerDetail').classList.add('hide');$('customersDirectory').classList.remove('hide');$('customersList').innerHTML='';$('customerFiles').innerHTML='';$('customerHistory').innerHTML='';$('customerNotes').innerHTML='';$('customerInboxList').innerHTML='';$('customerName').textContent='';$('customerIdentity').textContent='';$('customerAdditionalPhones').textContent='';$('customerLouList').textContent='';$('customerLouSummary').textContent='';$('customerOwner').textContent='';$('customerNextAction').textContent='';$('customerSourceInfo').textContent='';$('customerLastUpdated').textContent='';$('customerLegacyNotes').textContent='';$('customerWhatsapp').removeAttribute('href');$('customerProfileForm').reset();$('customerCaseForm').reset();$('customerCaseFeedback').textContent='';$('customerNoteForm').reset();$('customersFilterForm').reset();$('customerDateBasis').value='activity';$('customerReminders').open=false;$('customerReminderItems').replaceChildren();$('customerReminderCounts').textContent='';$('customerBankList').replaceChildren();$('customerBankForm').reset();$('customerActionForm').reset();$('customerActiveFilters').textContent='';$('customersTotal').textContent='';$('customerUpload').value='';$('customersNotice').classList.add('hide');$('customersLinkBanner').classList.add('hide');$('customersRefresh').disabled=false;busyState(false)}
+ for(const id of ['customerPreview','customerInboxDialog','customerCaseDialog','customerBankDialog','customerActionDialog','customerPhoneDialog','customerLouDialog'])if($(id).open)$(id).close();clearPreview();$('customerDetail').classList.add('hide');$('customersDirectory').classList.remove('hide');$('customersList').innerHTML='';$('customerFiles').innerHTML='';$('customerHistory').innerHTML='';$('customerNotes').innerHTML='';$('customerInboxList').innerHTML='';$('customerName').textContent='';$('customerIdentity').textContent='';$('customerAdditionalPhones').textContent='';$('customerLouList').textContent='';$('customerLouSummary').textContent='';$('customerOwner').textContent='';$('customerNextAction').textContent='';$('customerSourceInfo').textContent='';$('customerLegacyNotes').textContent='';$('customerWhatsapp').removeAttribute('href');$('customerProfileForm').reset();$('customerCaseForm').reset();$('customerCaseFeedback').textContent='';$('customerNoteForm').reset();$('customersFilterForm').reset();$('customerDateBasis').value='activity';$('customerReminders').open=false;$('customerReminderItems').replaceChildren();$('customerReminderCounts').textContent='';$('customerBankList').replaceChildren();$('customerBankForm').reset();$('customerActionForm').reset();$('customerActiveFilters').textContent='';$('customersTotal').textContent='';$('customerUpload').value='';$('customersNotice').classList.add('hide');$('customersLinkBanner').classList.add('hide');$('customersRefresh').disabled=false;busyState(false)}
 const malaysiaFormDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 function malaysiaInput(value){
  if(!value)return '';

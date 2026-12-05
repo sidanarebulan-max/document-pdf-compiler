@@ -80,11 +80,10 @@ button.insights-kpi{display:block;text-align:left;color:var(--text);font:inherit
 
 /* Clear sales outcomes and readable update times across desktop and phone. */
 .customer-list-row{grid-template-columns:minmax(140px,1.3fr) minmax(100px,1fr) minmax(140px,1fr) minmax(110px,1fr) minmax(170px,1.1fr) auto}
-#customersList .customer-row-updated,.customer-updated-summary{border-left:3px solid var(--blue);padding:8px 12px;background:var(--accent-soft);border-radius:8px}
-#customersList .customer-row-updated>span,.customer-updated-summary>span{display:block;font-size:.875rem;font-weight:650;color:var(--muted);line-height:1.5}
-#customersList .customer-row-updated>time,.customer-updated-summary>time{display:block;font-size:1.0625rem;font-weight:750;color:var(--text);line-height:1.6}
-#customersList .customer-row-updated>small,.customer-updated-summary>small{display:block;font-size:.875rem;color:var(--muted)}
-.customer-updated-summary{margin:18px 0 10px}
+#customersList .customer-row-updated{border-left:3px solid var(--blue);padding:8px 12px;background:var(--accent-soft);border-radius:8px}
+#customersList .customer-row-updated>span{display:block;font-size:.875rem;font-weight:650;color:var(--muted);line-height:1.5}
+#customersList .customer-row-updated>time{display:block;font-size:1.0625rem;font-weight:750;color:var(--text);line-height:1.6}
+#customersList .customer-row-updated>small{display:block;font-size:.875rem;color:var(--muted)}
 #customerInsightsContext{font-size:.9375rem;line-height:1.7}
 @media(min-width:761px) and (max-width:1080px){.customer-list-row{grid-template-columns:1.4fr 1fr 1fr}.customer-row-updated{grid-column:2}}
 @media(max-width:760px){
@@ -156,6 +155,11 @@ button.insights-kpi{display:block;text-align:left;color:var(--text);font:inherit
  font-size:clamp(1rem,3vw,1.45rem);
  font-variant-numeric:tabular-nums;
  line-height:1.4;
+}
+.customer-summary-timer {
+ margin:18px 0 10px;
+ border-inline-start:3px solid var(--blue);
+ background:var(--accent-soft);
 }
 .customer-sales-timeline[data-state="on_hold"] .customer-timeline-position {color:var(--muted)}
 .customer-sales-timeline[data-state="cancelled"] .customer-timeline-position {color:var(--red)}
