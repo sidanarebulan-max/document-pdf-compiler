@@ -89,6 +89,12 @@ async function handler(req:Request){
   const tracking=b.tracking===true;
   let filters;try{filters=tracking?trackingFilters(b,STATUSES,BANK_STATUSES,isId):dashboardFilters(b,STATUSES,isId)}catch(e){return json(req,{ok:false,error:e.message},400)}
   const {data,error}=await db.rpc(tracking?"lead_hub_customer_tracking":"lead_hub_customer_dashboard",{_actor:a.id,...filters});if(error)throw error;
+  if(b.sales_timing===true&&data?.customers?.length){
+   const leadIds=data.customers.map((row:{id:string})=>row.id);
+   const {data:timing,error:timingError}=await db.rpc('lead_hub_customer_directory_sales_timing',{_actor:a.id,_leads:leadIds});
+   if(timingError)console.error('Customer directory timing unavailable',timingError.code);
+   else data.customers=data.customers.map((row:{id:string})=>({...row,sales_timing:timing?.[row.id]??null}));
+  }
   return json(req,{ok:true,...data});
  }
  if(b.action==="insights"){

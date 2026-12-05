@@ -6,9 +6,11 @@ declare
  owner_id uuid;
  admin_id uuid;
  customer_id uuid;
+ other_customer_id uuid;
  phase text;
  payload jsonb;
  marked jsonb;
+ batch jsonb;
  operation uuid;
  event_number integer:=0;
 begin
@@ -39,6 +41,18 @@ begin
  assert marked#>>'{3,sales_status}'='delivered';
  assert marked=public.lead_hub_customer_sales_timeline(admin_id,customer_id);
  assert not has_function_privilege('authenticated','public.lead_hub_customer_sales_timeline(uuid,uuid)','execute');
+ insert into public.lead_hub_leads(customer_name,phone_e164,assigned_id)
+ values('Sales timeline QA outside scope','601'||lpad(floor(random()*1000000000)::text,9,'0'),admin_id)
+ returning id into other_customer_id;
+ batch:=public.lead_hub_customer_directory_sales_timing(owner_id,array[customer_id,other_customer_id]);
+ assert batch->customer_id::text->'events'=marked,'the list and profile should use the same marks';
+ assert batch->customer_id::text->>'sales_status'='delivered';
+ assert (batch->customer_id::text->>'lou_received')::boolean;
+ assert not (batch?other_customer_id::text),'staff must not get another account’s customer timing';
+ batch:=public.lead_hub_customer_directory_sales_timing(admin_id,array[customer_id,other_customer_id]);
+ assert batch?other_customer_id::text;
+ assert public.lead_hub_customer_directory_sales_timing(gen_random_uuid(),array[customer_id])='{}'::jsonb;
+ assert not has_function_privilege('authenticated','public.lead_hub_customer_directory_sales_timing(uuid,uuid[])','execute');
  begin
   perform public.lead_hub_customer_sales_timeline(gen_random_uuid(),customer_id);
   raise exception 'non-owner query succeeded';
