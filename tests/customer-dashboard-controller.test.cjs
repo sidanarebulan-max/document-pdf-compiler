@@ -9,7 +9,7 @@ function fixture(){
  return {ctx,node,calls,pending};
 }
 test('One dashboard request sends the complete drill-down and pagination preserves its filters',async()=>{
- const f=fixture(),first=f.ctx.run();assert.equal(f.calls[0].action,'dashboard');assert.deepEqual(JSON.parse(JSON.stringify(f.calls[0].payload)),{search:'',status:'new',model:'e.MAS 5',variant:'premium',colour:'white',bucket:'pending',staff_id:'',from:'2026-10-01',to:'2026-10-30',group:'week',offset:0});
+ const f=fixture(),first=f.ctx.run();assert.equal(f.calls[0].action,'dashboard');assert.deepEqual(JSON.parse(JSON.stringify(f.calls[0].payload)),{search:'',status:'new',model:'e.MAS 5',variant:'premium',colour:'white',bucket:'pending',staff_id:'',from:'2026-10-01',to:'2026-10-30',group:'week',offset:0,sales_timing:true});
  f.pending[0].resolve({customers:[{id:'a'}],next_offset:50,total:51,insights:{},options:{}});await first;
  const second=f.ctx.run(true);assert.equal(f.calls[1].payload.offset,50);assert.equal(f.calls[1].payload.colour,'white');f.pending[1].resolve({customers:[{id:'b'}],next_offset:null,total:51,insights:{},options:{}});await second;
  assert.deepEqual(JSON.parse(JSON.stringify(f.ctx.state().rows)),[{id:'a'},{id:'b'}]);assert.equal(f.ctx.state().draws,2);

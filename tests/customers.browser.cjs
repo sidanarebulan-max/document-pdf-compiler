@@ -58,6 +58,11 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
      const row={...customer.lead,...customer.profile,id:leadId,staff_name:user.display_name,staff_code:user.staff_code,doc_count:customer.files.length},norm=s=>String(s||'').trim().toLowerCase(),outcome=['on_hold','cancelled'].includes(row.sales_status)?'inactive':row.sales_status==='delivered'?'delivered':row.lou_received?'lou':'pending';
      const confirmed=customer.lou_letters?.find(letter=>letter.issued_on);
      const estimate=!confirmed&&customer.lou_estimates?.[0];
+     if(b.sales_timing)row.sales_timing={
+      created_at:customer.lead.created_at,lead_received_at:customer.profile.lead_received_at,
+      delivered_at:customer.profile.delivered_at,sales_status:customer.profile.sales_status,
+      lou_received:customer.profile.lou_received,events:salesMarks
+     };
      const needsReview=(row.lou_received||!!estimate)&&!confirmed;
      if(estimate){row.lou_estimated=true;row.lou_issued_on=estimate.issued_on;row.lou_issued_time=estimate.issued_time;}
      const base=(!b.model||row.model===b.model)&&(b.variant==null||norm(row.variant)===b.variant)&&(b.colour==null||norm(row.colour)===b.colour)&&(!b.status||row.sales_status===b.status),visible=base&&(!b.bucket||(b.bucket==='lou_review'?needsReview:b.bucket==='lou_estimated'?!!estimate:b.bucket==='trade_in'?row.trade_in:outcome===b.bucket)),n=visible?1:0;
@@ -163,8 +168,12 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  if(mobile){assert.equal(await page.locator('[data-customer-fold][open]').count(),0);assert.equal(await page.locator('.customer-row-staff').first().isVisible(),false);assert.equal(await page.locator('.customer-row-identity>small').first().isVisible(),false);await page.locator('[data-customer-fold="filters"]>summary').click();await page.locator('[data-customer-fold="analysis"]>summary').click();}
  assert.equal(await page.locator('#customersStaff').isVisible(),role==='admin');await page.locator('.insights-kpi').first().waitFor();assert.equal(await page.locator('.insights-kpi').count(),4);assert.match(await page.locator('#customerInsightsResult').innerText(),/Premium/);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  assert.equal(await page.locator('#customersList .customer-row-staff').count(),0);
- assert.equal(await page.locator('#customersList .customer-row-updated time').isVisible(),true);
- assert.ok(await page.locator('#customersList .customer-row-updated time').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=17));
+ const rowClock=page.locator('#customersList .customer-row-clock');
+ assert.equal(await rowClock.locator('time').isVisible(),true);
+ assert.ok(await rowClock.locator('strong').evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=17));
+ assert.doesNotMatch(await page.locator('#customersList').innerText(),/Terakhir Dikemas Kini/);
+ const initialListTime=await rowClock.locator('strong').textContent();
+ await page.waitForFunction(value=>document.querySelector('#customersList .customer-row-clock strong').textContent!==value,initialListTime);
  await page.locator('[data-insight-model]').click();await page.waitForFunction(()=>document.getElementById('customersVariant').value==='\"premium\"'&&document.querySelectorAll('#customersList .customer-name-open').length===1);
  await page.locator('[data-insight-colour]').click();await page.waitForFunction(()=>document.getElementById('customersColour').value==='\"white\"'&&document.querySelectorAll('#customersList .customer-name-open').length===1);
  await page.locator('[data-insight-status]').click();await page.waitForFunction(()=>document.getElementById('customersStatus').value==='new'&&document.querySelectorAll('#customersList .customer-name-open').length===1);
@@ -271,8 +280,11 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
  await page.waitForFunction(previous=>document.getElementById('customerTimelinePosition').textContent==='LOU diterima'&&
   !!document.getElementById('customerTimelineDuration').dataset.startedAt&&
   document.getElementById('customerTimelineDuration').dataset.startedAt!==previous,bankStart);
+ const louStart=await profileClock.getAttribute('data-started-at');
  await page.locator('#customerBack').click();
  await waiting.getByText('Tiada loan bertanda yang masih menunggu LOU.',{exact:true}).waitFor();
+ await rowClock.getByText('LOU diterima',{exact:true}).waitFor();
+ assert.equal(await rowClock.locator('strong').getAttribute('data-status-clock-start'),louStart);
  await page.locator('#customersList .customer-name-open').click();
  await page.locator('[data-customer-tab="documents"]').click();
  await page.locator('#customerPickInbox').click();await page.locator('[data-customer-inbox="'+unlinkedId+'"]').check();await page.locator('#customerInboxLink').click();await page.waitForFunction(()=>!document.getElementById('customerInboxDialog').open);assert.equal(await page.locator('.customer-file').count(),2);
@@ -290,7 +302,11 @@ try{for(const role of ['staff','admin'])for(const mobile of [true,false]){
   await page.locator('#customerBack').click();await page.locator('#customersList .customer-name-open').waitFor();
   assert.match(await page.locator('#customersList .customer-status').innerText(),new RegExp(label));
   assert.equal(await page.locator('#customersList .customer-row-staff').count(),0);
-  assert.equal(await page.locator('#customersList .customer-row-updated time').isVisible(),true);
+  assert.equal(await rowClock.locator('time').isVisible(),true);
+  if(status==='delivered'){
+   assert.equal(await rowClock.locator('span').first().textContent(),'Jumlah tempoh kes');
+   assert.equal(await rowClock.locator('[data-status-clock-start]').count(),0);
+  }
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
   await page.screenshot({path:'/tmp/faris-delivery-'+status+'-'+role+(mobile?'-phone':'-desktop')+'.png',fullPage:true});
   await page.locator('#customersList .customer-name-open').click();await page.locator('#cpName').waitFor();

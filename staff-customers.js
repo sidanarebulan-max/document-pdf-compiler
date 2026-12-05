@@ -165,9 +165,10 @@ function louRow(row){
  return '<small class="customer-lou-row">'+(row.lou_estimated?'LOU anggaran':'LOU')+' · '+esc((row.lou_bank_name?row.lou_bank_name+' · ':'')+louDateText(row.lou_issued_on,row.lou_issued_time))+'</small>';
 }
 function renderDirectory(){
+ const now=Date.now();
  $('customerLoansWaiting').hidden=!!linkHandoff;
  const empty=$('customersBucket').value==='lou_review'?'Tiada LOU belum disahkan dalam tapisan ini.':'Tiada customer dalam tapisan ini. Tukar tapisan atau tempoh.';
- $('customersList').innerHTML=rows.length?rows.map(r=>'<article class="customer-list-row"><div class="customer-row-identity"><button type="button" class="customer-name-open" data-customer-open="'+esc(r.id)+'">'+esc(r.customer_name)+'</button><small>'+esc(r.phone_e164)+'</small></div><div class="customer-row-vehicle"><small class="customer-label">Model / Varian / Warna</small><b>'+esc(r.model||'Belum dipilih')+'</b><small class="customer-vehicle-details">'+esc(r.variant||'Varian belum diisi')+' · '+esc(r.colour||'Warna belum diisi')+'</small>'+mobileFollow(r)+'</div><div class="customer-row-status"><small class="customer-label">Status</small><button type="button" class="customer-status" data-customer-status-open="'+esc(r.id)+'" aria-haspopup="dialog" aria-controls="customerCaseDialog">'+esc(caseStage(r))+' ↗</button><small>'+(r.trade_in?'Trade In':'')+'</small>'+bankSummary(r)+louRow(r)+'</div><div class="customer-row-follow"><small class="customer-label">Follow-up</small><b>'+esc(r.follow_up_due_at?when(r.follow_up_due_at):day(r.follow_up_at))+'</b><small>'+esc(r.next_action||'Belum ditetapkan')+'</small></div><div class="customer-row-updated"><span>Terakhir Dikemas Kini</span><time datetime="'+esc(r.updated_at||'')+'">'+esc(when(r.updated_at))+'</time><small>Waktu Malaysia</small></div><button class="customer-row-action '+(linkHandoff?'primary':'secondary')+'" type="button" '+(linkHandoff?'data-customer-link-target':'data-customer-open')+'="'+esc(r.id)+'">'+(linkHandoff?'Pautkan '+linkHandoff.ids.length+' Fail':'Lihat Profil')+'</button></article>').join(''):'<div class="empty">'+empty+'</div>';
+ $('customersList').innerHTML=rows.length?rows.map(r=>'<article class="customer-list-row"><div class="customer-row-identity"><button type="button" class="customer-name-open" data-customer-open="'+esc(r.id)+'">'+esc(r.customer_name)+'</button><small>'+esc(r.phone_e164)+'</small></div><div class="customer-row-vehicle"><small class="customer-label">Model / Varian / Warna</small><b>'+esc(r.model||'Belum dipilih')+'</b><small class="customer-vehicle-details">'+esc(r.variant||'Varian belum diisi')+' · '+esc(r.colour||'Warna belum diisi')+'</small>'+mobileFollow(r)+'</div><div class="customer-row-status"><small class="customer-label">Status</small><button type="button" class="customer-status" data-customer-status-open="'+esc(r.id)+'" aria-haspopup="dialog" aria-controls="customerCaseDialog">'+esc(caseStage(r))+' ↗</button><small>'+(r.trade_in?'Trade In':'')+'</small>'+bankSummary(r)+louRow(r)+'</div><div class="customer-row-follow"><small class="customer-label">Follow-up</small><b>'+esc(r.follow_up_due_at?when(r.follow_up_due_at):day(r.follow_up_at))+'</b><small>'+esc(r.next_action||'Belum ditetapkan')+'</small></div>'+directorySalesClock(r.sales_timing,now)+'<button class="customer-row-action '+(linkHandoff?'primary':'secondary')+'" type="button" '+(linkHandoff?'data-customer-link-target':'data-customer-open')+'="'+esc(r.id)+'">'+(linkHandoff?'Pautkan '+linkHandoff.ids.length+' Fail':'Lihat Profil')+'</button></article>').join(''):'<div class="empty">'+empty+'</div>';
  $('customersMore').classList.toggle('hide',next===null);
  $('customerCreateOpen').classList.toggle('hide',!!linkHandoff||!!louRegistryView);
  $('customersLinkBanner').classList.toggle('hide',!linkHandoff);if(linkHandoff)$('customersLinkMessage').textContent='Pilih customer untuk pautkan '+linkHandoff.ids.length+' fail · '+PARTIES[linkHandoff.party]+' / '+CATS[linkHandoff.category]+'.';
@@ -178,7 +179,7 @@ async function directory(append=false){
  $('customersList').setAttribute('aria-busy','true');$('customersMore').disabled=true;
  if(!append){rows=[];next=null;renderDirectory();$('customersTotal').textContent='Memuatkan pelanggan…';host.setAttribute('aria-busy','true');host.innerHTML='<p class="insights-empty">Memuatkan kiraan dan senarai pelanggan…</p>'}
  try{
-  const d=await request('dashboard',{...filters,offset:append?next||0:0});if(gen!==epoch||id!==listing)return;
+  const d=await request('dashboard',{...filters,offset:append?next||0:0,sales_timing:true});if(gen!==epoch||id!==listing)return;
   if(stamp!==JSON.stringify(insightFilters())){rows=[];next=null;renderDirectory();$('customersTotal').textContent='Tapisan berubah. Tekan Cari / Lihat insight.';host.innerHTML='<p class="insights-empty">Tapisan berubah. Tekan Cari / Lihat insight untuk kemas kini.</p>';return}
   rows=append?[...new Map([...rows,...d.customers].map(r=>[r.id,r])).values()]:d.customers;next=d.next_offset;
   fillDashboardOptions(d.options||{});if(d.reminders)renderReminders(d.reminders);renderInsights(d.insights,filters);$('customersTotal').textContent=rows.length+' daripada '+d.total+' pelanggan sepadan';renderDirectory();
@@ -433,6 +434,34 @@ function salesDuration(start,end){
   .map(value=>String(value).padStart(2,'0')).join(':');
  return (days?days+' hari ':'')+clock;
 }
+function runningSalesDuration(startedAt,now){
+ return salesDuration(startedAt,Math.max(now,Date.parse(startedAt)));
+}
+function salesClockDisplay(active,leadAt,now,loading=false){
+ const completed=closedSales.has(active.status);
+ const label=completed?'Jumlah tempoh kes':'Masa dalam status ini';
+ const startedAt=completed?null:active.stamp;
+ const elapsed=completed?salesDuration(leadAt,Date.parse(active.stamp)):runningSalesDuration(startedAt,now);
+ const duration=elapsed||(loading?'Memuatkan masa…':completed?'Tempoh belum direkodkan':'Masa mula belum direkodkan');
+ const date=timelineDateMarkup(active.stamp,'customer-timeline-stamp');
+ return {label,startedAt,duration,dateMarkup:date?'<span>'+(completed?'Disimpan ':'Bermula ')+'</span>'+date:''};
+}
+function directorySalesClock(timing,now){
+ if(!timing)return '<div class="customer-row-clock"><span>Masa dalam status ini</span><strong>Masa belum dapat dimuatkan</strong></div>';
+ const letters=timing.first_lou_saved_at?[{created_at:timing.first_lou_saved_at}]:[];
+ const {active,leadAt}=salesTimeline(timing,timing,timing.events,letters);
+ const clock=salesClockDisplay(active,leadAt,now);
+ const label=closedSales.has(active.status)?clock.label:salesLabels[active.status]||active.status;
+ const startedAt=clock.startedAt?' data-status-clock-start="'+esc(clock.startedAt)+'"':'';
+ return '<div class="customer-row-clock"><span>'+esc(label)+'</span>'+
+  '<strong'+startedAt+'>'+esc(clock.duration)+'</strong>'+(clock.dateMarkup?'<small>'+clock.dateMarkup+'</small>':'')+'</div>';
+}
+function updateDirectorySalesClocks(now){
+ $('customersList').querySelectorAll('[data-status-clock-start]').forEach(clock=>{
+  const duration=runningSalesDuration(clock.dataset.statusClockStart,now);
+  if(clock.textContent!==duration)clock.textContent=duration;
+ });
+}
 function showSalesDuration(duration){
  for(const id of ['customerTimelineDuration','customerSummaryDuration']){
   const output=$(id);
@@ -442,7 +471,7 @@ function showSalesDuration(duration){
 function updateSalesClock(){
  const clock=$('customerTimelineDuration');
  if(!clock.dataset.startedAt)return;
- showSalesDuration(salesDuration(clock.dataset.startedAt,Math.max(Date.now(),Date.parse(clock.dataset.startedAt))));
+ showSalesDuration(runningSalesDuration(clock.dataset.startedAt,Date.now()));
 }
 function renderSalesTimeline(profile,lead,events,letters=[]){
  const {stages,active,leadAt}=salesTimeline(profile,lead,events||[],letters);
@@ -457,21 +486,14 @@ function renderSalesTimeline(profile,lead,events,letters=[]){
  lou.hidden=!profile.lou_received&&!letters.length;
  lou.textContent=lou.hidden?'':first?'LOU diterbitkan · '+louDateText(first.issued_on,first.issued_time):'LOU · Tarikh terbit belum disahkan';
  const clock=$('customerTimelineDuration');
- const durationLabel=completed?'Jumlah tempoh kes':'Masa dalam status ini';
- $('customerTimelineDurationLabel').textContent=durationLabel;
- $('customerSummaryDurationLabel').textContent=durationLabel;
- const dateMarkup=active.stamp?
-  '<span>'+(completed?'Disimpan ':'Bermula ')+'</span>'+timelineDateMarkup(active.stamp,'customer-timeline-stamp'):'';
+ const {label,startedAt,duration,dateMarkup}=salesClockDisplay(active,leadAt,Date.now(),events===null);
+ $('customerTimelineDurationLabel').textContent=label;
+ $('customerSummaryDurationLabel').textContent=label;
  $('customerTimelineCurrentDate').innerHTML=dateMarkup;
  $('customerSummaryStatusDate').innerHTML=dateMarkup;
  delete clock.dataset.startedAt;
- if(active.stamp&&!completed){
-  clock.dataset.startedAt=active.stamp;
-  updateSalesClock();
- }else{
-  showSalesDuration((completed?salesDuration(leadAt,Date.parse(active.stamp)):'')||
-   (events===null?'Memuatkan masa…':completed?'Tempoh belum direkodkan':'Masa mula belum direkodkan'));
- }
+ if(startedAt)clock.dataset.startedAt=startedAt;
+ showSalesDuration(duration);
  const latest=new Map(stages.map(visit=>[visit.status,visit]));
  $('customerTimelineSteps').innerHTML=SALES_STEPS.map(([step,label])=>{
   const visit=latest.get(step);
@@ -1288,7 +1310,11 @@ document.addEventListener('DOMContentLoaded',()=>{
  bindLouRegistry(bindCustomerLou());
  $('customerLoansWaitingMore').addEventListener('click',()=>loadLoansWaiting(true));
  window.setInterval(updateLoanAges,60000);
- const tickSales=()=>{if(customer&&!document.hidden&&!$('workspace-customers').hidden&&!$('customerDetail').classList.contains('hide'))updateSalesClock()};
+ const tickSales=()=>{
+  if(!user||document.hidden||$('workspace-customers').hidden)return;
+  if(customer&&!$('customerDetail').classList.contains('hide'))updateSalesClock();
+  else if(!$('customersDirectory').classList.contains('hide'))updateDirectorySalesClocks(Date.now());
+ };
  window.setInterval(tickSales,1000);
  document.addEventListener('visibilitychange',()=>{updateLoanAges();tickSales()});
  document.querySelectorAll('[data-customer-tool]').forEach(button=>button.addEventListener('click',()=>leaveForTool(button.dataset.customerTool)));
