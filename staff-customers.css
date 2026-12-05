@@ -36,6 +36,21 @@ button.insights-kpi{display:block;text-align:left;color:var(--text);font:inherit
 /* Tracking and multi-bank applications */
 .customer-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 .customer-reminders{margin:14px 0}
+.customer-loans-waiting{margin:0 0 18px}
+.customer-loans-waiting[hidden]{display:none}
+.customer-loans-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px 16px}
+.customer-loans-heading h3,.customer-loans-heading p{margin:0}
+#customerLoansWaitingCount:not(:empty){margin-inline-start:4px;padding:3px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent-text);font-size:.85em}
+#customerLoansWaitingMessage:empty{display:none}
+#customerLoansWaitingList{margin:8px 0 0;padding:0;list-style:none}
+#customerLoansWaitingList:empty{display:none}
+#customerLoansWaitingList li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;border-top:1px solid var(--line);padding:7px 0}
+#customerLoansWaitingList .customer-name-open{min-height:44px;text-align:left;white-space:normal;overflow-wrap:anywhere}
+#customerLoansWaitingList small{display:block;color:var(--muted);font-size:.78rem;line-height:1.5}
+.customer-loan-age{text-align:right}
+.customer-loan-age strong{display:block;color:var(--accent-text);font-variant-numeric:tabular-nums;font-size:.9375rem}
+.customer-loan-mark span{white-space:nowrap}
+#customerLoansWaitingMore{margin-top:10px;min-height:44px}
 .customer-reminders summary{cursor:pointer;min-height:38px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .customer-reminders summary::before{content:"▸";color:var(--accent-text)}
 .customer-reminders[open] summary::before{content:"▾"}
