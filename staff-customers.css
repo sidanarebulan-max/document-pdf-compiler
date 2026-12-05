@@ -157,6 +157,7 @@ button.insights-kpi{display:block;text-align:left;color:var(--text);font:inherit
  line-height:1.4;
 }
 .customer-summary-timer {
+ --timeline-active:var(--accent-text,var(--blue));
  margin:18px 0 10px;
  border-inline-start:3px solid var(--blue);
  background:var(--accent-soft);
