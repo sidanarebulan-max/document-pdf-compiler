@@ -37,13 +37,16 @@ test('Saved document and bank statuses keep their elapsed durations and the LOU 
  const profile={sales_status:'bank_submitted',lou_received:true};
  ctx.timeline(profile,lead,events);
  assert.equal(node('customerTimelinePosition').textContent,'LOU diterima');
+ assert.equal(node('customerSummaryStatus').textContent,'LOU diterima');
  assert.equal(node('customerTimelineDuration').dataset.startedAt,lou);
  assert.match(node('customerTimelineCurrentDate').innerHTML,/26 Nov 2026<\/span> <span>13:00/);
+ assert.equal(node('customerSummaryStatusDate').innerHTML,node('customerTimelineCurrentDate').innerHTML);
  assert.match(node('customerTimelineDateList').innerHTML,/Dokumen diterima[^]*?1 hari 00:00:00/);
  assert.match(node('customerTimelineDateList').innerHTML,/Submit bank[^]*?03:00:00/);
  ctx.Date=class extends Date{static now(){return Date.parse(lou)+123000}};
  ctx.tick();
  assert.equal(node('customerTimelineDuration').textContent,'00:02:03');
+ assert.equal(node('customerSummaryDuration').textContent,'00:02:03');
  assert.equal(ctx.salesDuration(documents,Date.parse(bank)-1000),'23:59:59');
 });
 
@@ -59,6 +62,8 @@ test('The customer clock stops when delivery is saved and preserves actual deliv
  assert.equal(node('customerTimelineDuration').textContent,'4 hari 05:00:00');
  ctx.tick();
  assert.equal(node('customerTimelineDuration').textContent,'4 hari 05:00:00');
+ assert.equal(node('customerSummaryDuration').textContent,'4 hari 05:00:00');
+ assert.equal(node('customerSummaryDurationLabel').textContent,'Jumlah tempoh kes');
  assert.match(node('customerTimelineLou').textContent,/2026-11-26 · 12:50 MYT/);
  assert.match(node('customerTimelineDateList').innerHTML,/Tarikh serahan sebenar[^]*?12:15[^]*?LOU diterbitkan[^]*?LOU dimuat naik/);
 });
